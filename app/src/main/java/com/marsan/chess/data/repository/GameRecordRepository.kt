@@ -50,6 +50,14 @@ class GameRecordRepository private constructor(context: Context) {
         synchronized(lock) { session?.moves?.add(UciMoves.toUci(move)) }
     }
 
+    /** Deja solo las primeras [count] jugadas (tras un "Deshacer"). */
+    fun truncateMoves(count: Int) {
+        synchronized(lock) {
+            val moves = session?.moves ?: return
+            while (moves.size > count.coerceAtLeast(0)) moves.removeAt(moves.size - 1)
+        }
+    }
+
     suspend fun finishRecording(result: String) {
         val s: Session
         val moves: List<String>

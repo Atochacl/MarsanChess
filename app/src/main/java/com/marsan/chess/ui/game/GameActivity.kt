@@ -28,7 +28,6 @@ import com.marsan.chess.ui.main.MainActivity
 import com.marsan.chess.util.PieceAssets
 import com.marsan.chess.util.PreferencesManager
 import com.marsan.chess.util.SoundManager
-import com.marsan.chess.util.applySystemBarsPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -62,8 +61,12 @@ class GameActivity : BaseActivity() {
     private var isPlayerTurnClock = true
     private var clockRunning      = false
 
+    // Lo último que ya se procesó (sonido, animación, grabación, capturas)
     private var previousBoard: Board?   = null
     private var previousLastMove: Move? = null
+    private var previousMoveCount       = 0
+    private var previousCapturedByPlayer: List<Piece>? = null
+    private var previousCapturedByCpu:    List<Piece>? = null
 
     private val clockRunnable = object : Runnable {
         override fun run() {
@@ -87,6 +90,15 @@ class GameActivity : BaseActivity() {
         private const val EXTRA_PALETTE_IDX    = "palette_idx"
         private const val EXTRA_TWO_PLAYER     = "two_player"
         private const val EXTRA_P1_COLOR       = "p1_color"
+
+        // Estado guardado por si Android recrea la pantalla
+        private const val STATE_MOVES          = "state_moves"
+        private const val STATE_PLAYER_MS      = "state_player_ms"
+        private const val STATE_CPU_MS         = "state_cpu_ms"
+        private const val STATE_PIECE_COLOR    = "state_piece_color"
+        private const val STATE_RESULT_SAVED   = "state_result_saved"
+        private const val STATE_CS_PLAYER      = "state_cs_player"
+        private const val STATE_CS_CPU         = "state_cs_cpu"
 
         fun start(
             context: Context,
@@ -120,7 +132,6 @@ class GameActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityGameBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.rootLayout.applySystemBarsPadding()
 
         prefs            = PreferencesManager.getInstance(this)
         soundManager     = SoundManager.getInstance(this)
@@ -137,6 +148,14 @@ class GameActivity : BaseActivity() {
         val paletteIdx = intent.getIntExtra(EXTRA_PALETTE_IDX, prefs.activePaletteIndex)
             .coerceIn(0, AppPalettes.all.size - 1)
         appPalette = AppPalettes.all[paletteIdx]
+        applySystemBars(binding.rootLayout, appPalette.background)
+
+        // Partida que ya había terminado cuando Android recreó la pantalla:
+        // no hay nada que retomar.
+        if (savedInstanceState?.getBoolean(STATE_RESULT_SAVED, false) == true) {
+            finish()
+            return
+        }
 
         playerPieceColor = if (twoPlayerMode) {
             runCatching { PieceColor.valueOf(intent.getStringExtra(EXTRA_P1_COLOR) ?: "") }
@@ -146,6 +165,10 @@ class GameActivity : BaseActivity() {
             PlayerPieceColor.BLACK  -> PieceColor.BLACK
             PlayerPieceColor.RANDOM -> if (Random.nextBoolean()) PieceColor.WHITE else PieceColor.BLACK
         }
+        // Al retomar una partida, el color sorteado debe ser el mismo de antes
+        savedInstanceState?.getString(STATE_PIECE_COLOR)
+            ?.let { saved -> runCatching { PieceColor.valueOf(saved) }.getOrNull() }
+            ?.let { playerPieceColor = it }
 
         applyPaletteToUI()
         binding.boardView.palette     = BoardPalette(appPalette.boardLight, appPalette.boardDark)
@@ -165,7 +188,7 @@ class GameActivity : BaseActivity() {
             binding.tvCpuName.text    = twoPlayerLabel(isPlayer1 = false, playerPieceColor.opponent())
         } else {
             binding.tvPlayerName.text = playerName
-            binding.tvCpuName.text    = "CPU"
+            binding.tvCpuName.text    = getString(R.string.game_cpu_name)
         }
         binding.boardView.onSquareTapped      = { row, col -> controller.onSquareTapped(row, col) }
         binding.boardView.onPromotionSelected = { pieceType -> controller.choosePromotion(pieceType) }
@@ -188,11 +211,81 @@ class GameActivity : BaseActivity() {
         }
 
         onBackPressedDispatcher.addCallback(this) {
-            if (binding.boardView.pendingPromotion == null) confirmResign()
+            when {
+                binding.boardView.pendingPromotion != null -> Unit   // primero elegir la coronación
+                resultSaved -> goToMainMenu()                      // partida terminada: salir sin preguntar
+                else -> confirmResign()
+            }
         }
 
-        observeState()
-        controller.startGame()
+        val savedMoves = savedInstanceState?.getStringArrayList(STATE_MOVES)
+        if (savedInstanceState != null && savedMoves != null) {
+            // Retomar la partida: las jugadas ya hechas no deben volver a
+            // sonar, animarse ni grabarse dos veces.
+            playerCentesimals = savedInstanceState.getLong(STATE_CS_PLAYER, 0L)
+            cpuCentesimals    = savedInstanceState.getLong(STATE_CS_CPU, 0L)
+            controller.restoreGame(
+                savedMoves,
+                savedInstanceState.getLong(STATE_PLAYER_MS, 0L),
+                savedInstanceState.getLong(STATE_CPU_MS, 0L)
+            )
+            val restored = controller.state.value
+            previousMoveCount = restored.moveHistory.size
+            previousLastMove  = restored.lastMove
+            previousBoard     = restored.board.copy()
+            // La sesión de grabación se reinició arriba: se rellena con lo jugado
+            if (prefs.recordingEnabled) restored.moveHistory.forEach { recordRepo.addMove(it) }
+            observeState()
+        } else {
+            observeState()
+            controller.startGame()
+        }
+        observeClock()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::controller.isInitialized) return
+        val clock = controller.clock.value
+        outState.putStringArrayList(STATE_MOVES,
+            ArrayList(controller.state.value.moveHistory.map { UciMoves.toUci(it) }))
+        outState.putLong(STATE_PLAYER_MS, clock.playerMs)
+        outState.putLong(STATE_CPU_MS, clock.cpuMs)
+        outState.putString(STATE_PIECE_COLOR, playerPieceColor.name)
+        outState.putBoolean(STATE_RESULT_SAVED, resultSaved)
+        outState.putLong(STATE_CS_PLAYER, playerCentesimals)
+        outState.putLong(STATE_CS_CPU, cpuCentesimals)
+    }
+
+    // La app pasa a segundo plano (llamada, otra app, pantalla apagada):
+    // los relojes se detienen y siguen al volver.
+    override fun onStop() {
+        super.onStop()
+        if (!::controller.isInitialized) return
+        controller.pause()
+        clockHandler.removeCallbacks(clockRunnable)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!::controller.isInitialized) return
+        controller.resume()
+        if (clockRunning) {
+            clockHandler.removeCallbacks(clockRunnable)
+            clockHandler.post(clockRunnable)
+        }
+    }
+
+    /** Reloj con límite: solo actualiza los dos textos, sin redibujar el tablero. */
+    private fun observeClock() {
+        if (timeLimitSeconds <= 0L) return
+        val limit = timeLimitSeconds * 1000L
+        lifecycleScope.launch {
+            controller.clock.collect { clock ->
+                binding.tvClockPlayer.text = formatMs((limit - clock.playerMs).coerceAtLeast(0))
+                binding.tvClockCpu.text    = formatMs((limit - clock.cpuMs).coerceAtLeast(0))
+            }
+        }
     }
 
     /** "Jugador 1 (Blancas)" / "Jugador 2 (Negras)". */
@@ -231,8 +324,12 @@ class GameActivity : BaseActivity() {
     private fun observeState() {
         lifecycleScope.launch {
             controller.state.collectLatest { state ->
-                val newMove = state.lastMove
-                val isNewMove = newMove != null && newMove != previousLastMove
+                val newMove   = state.lastMove
+                val moveCount = state.moveHistory.size
+                // Jugada nueva = el historial creció. Con "Deshacer" la última
+                // jugada cambia pero el historial se achica: eso no debe
+                // sonar, animarse ni quedar grabado.
+                val isNewMove = newMove != null && moveCount > previousMoveCount
                 // Tablero ANTERIOR a la jugada: hace falta para saber si fue
                 // captura (después de mover, el destino siempre está ocupado).
                 val boardBeforeMove = previousBoard
@@ -241,12 +338,14 @@ class GameActivity : BaseActivity() {
                     binding.boardView.animBoard = state.board
                     binding.boardView.startMoveAnimation(newMove!!, boardBeforeMove ?: state.board)
                     if (prefs.recordingEnabled) recordRepo.addMove(newMove)
-                    previousLastMove = newMove
                     playMoveSound(newMove, state.status, boardBeforeMove)
                 } else {
                     binding.boardView.animBoard = null
+                    if (moveCount < previousMoveCount && prefs.recordingEnabled) recordRepo.truncateMoves(moveCount)
                 }
-                previousBoard = state.board.copy()
+                previousLastMove  = newMove
+                previousMoveCount = moveCount
+                previousBoard     = state.board.copy()
 
                 val gameOver = state.result != GameResult.ONGOING
                 if (gameOver && !resultSaved) soundManager.playEnd()
@@ -261,28 +360,33 @@ class GameActivity : BaseActivity() {
                         state.board.kingPos(state.currentTurn) else null
                 binding.boardView.pendingPromotion = state.pendingPromotion
 
-                renderCaptured(binding.layoutCapturedByCpu,    state.capturedByCpu)
-                renderCaptured(binding.layoutCapturedByPlayer, state.capturedByPlayer)
+                // Solo se reconstruyen si cambiaron (crear vistas es caro)
+                if (state.capturedByCpu != previousCapturedByCpu) {
+                    renderCaptured(binding.layoutCapturedByCpu, state.capturedByCpu)
+                    previousCapturedByCpu = state.capturedByCpu
+                }
+                if (state.capturedByPlayer != previousCapturedByPlayer) {
+                    renderCaptured(binding.layoutCapturedByPlayer, state.capturedByPlayer)
+                    previousCapturedByPlayer = state.capturedByPlayer
+                }
 
                 // En 2 jugadores los nombres se ponen en onCreate y no cambian
-                if (!twoPlayerMode) binding.tvCpuName.text = if (state.usingStockfish) "CPU · SF" else "CPU"
+                if (!twoPlayerMode) binding.tvCpuName.text = getString(
+                    if (state.usingStockfish) R.string.game_cpu_name_stockfish else R.string.game_cpu_name)
 
                 // En 2 jugadores el reloj de abajo es el del Jugador 1
                 val playerActive = state.currentTurn == playerPieceColor && !state.isThinking
                 isPlayerTurnClock = playerActive
 
-                if (timeLimitSeconds > 0L) {
-                    val limit = timeLimitSeconds * 1000L
-                    binding.tvClockPlayer.text = formatMs((limit - state.playerTimeMs).coerceAtLeast(0))
-                    binding.tvClockCpu.text    = formatMs((limit - state.cpuTimeMs).coerceAtLeast(0))
-                } else if (!clockRunning && !gameOver) {
+                // Con límite, el tiempo restante lo pinta observeClock();
+                // sin límite corre el contador cosmético.
+                if (timeLimitSeconds <= 0L && !clockRunning && !gameOver) {
                     clockRunning = true; clockHandler.post(clockRunnable)
                 }
                 updateClockColors(playerActive)
 
                 val choosingPromotion = state.pendingPromotion != null
-                binding.btnUndo.isEnabled = state.boardHistory.size >= 3 && !gameOver &&
-                    !state.isThinking && !choosingPromotion
+                binding.btnUndo.isEnabled = controller.canUndo(state) && !choosingPromotion
                 binding.btnResign.isEnabled = !gameOver && !choosingPromotion
                 binding.layoutThinking.visibility = if (state.isThinking) View.VISIBLE else View.GONE
 
@@ -394,6 +498,8 @@ class GameActivity : BaseActivity() {
             if (state.result == GameResult.WIN) R.string.end_checkmate_win else R.string.end_checkmate_loss)
         GameEndReason.STALEMATE             -> getString(R.string.end_stalemate)
         GameEndReason.INSUFFICIENT_MATERIAL -> getString(R.string.end_insufficient)
+        GameEndReason.REPETITION            -> getString(R.string.end_repetition)
+        GameEndReason.FIFTY_MOVES           -> getString(R.string.end_fifty_moves)
         GameEndReason.TIMEOUT -> getString(
             if (state.result == GameResult.WIN) R.string.end_timeout_win else R.string.end_timeout_loss)
         GameEndReason.RESIGN  -> getString(R.string.end_resign)
@@ -405,6 +511,8 @@ class GameActivity : BaseActivity() {
         GameEndReason.CHECKMATE             -> getString(R.string.end_reason_checkmate)
         GameEndReason.STALEMATE             -> getString(R.string.end_reason_stalemate)
         GameEndReason.INSUFFICIENT_MATERIAL -> getString(R.string.end_reason_insufficient)
+        GameEndReason.REPETITION            -> getString(R.string.end_reason_repetition)
+        GameEndReason.FIFTY_MOVES           -> getString(R.string.end_reason_fifty_moves)
         GameEndReason.TIMEOUT               -> getString(R.string.end_reason_timeout)
         GameEndReason.RESIGN                -> getString(R.string.end_reason_resign)
         GameEndReason.ONGOING               -> ""
@@ -516,6 +624,6 @@ class GameActivity : BaseActivity() {
     override fun onDestroy() {
         super.onDestroy()
         stopClock()
-        controller.release()
+        if (::controller.isInitialized) controller.release()
     }
 }

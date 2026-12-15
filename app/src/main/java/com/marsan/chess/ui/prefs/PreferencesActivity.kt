@@ -3,6 +3,7 @@ package com.marsan.chess.ui.prefs
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
@@ -22,7 +23,6 @@ import com.marsan.chess.ui.main.AppPalettes
 import com.marsan.chess.ui.main.LanguageSelectActivity
 import com.marsan.chess.util.PieceAssets
 import com.marsan.chess.util.PreferencesManager
-import com.marsan.chess.util.applySystemBarsPadding
 
 class PreferencesActivity : BaseActivity() {
 
@@ -33,6 +33,9 @@ class PreferencesActivity : BaseActivity() {
     companion object {
         private const val EXTRA_PALETTE_IDX = "palette_idx"
         private const val ICON_DP = 34
+        private const val LICENSE_ASSET = "licenses/stockfish_gpl3.txt"
+        // Código fuente exacto del binario incluido (Stockfish 16)
+        private const val STOCKFISH_SOURCE_URL = "https://github.com/official-stockfish/Stockfish/tree/sf_16"
 
         fun start(context: Context, paletteIdx: Int = 0) {
             context.startActivity(Intent(context, PreferencesActivity::class.java).apply {
@@ -45,9 +48,9 @@ class PreferencesActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPrefsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.rootPrefs.applySystemBarsPadding()
         prefs   = PreferencesManager.getInstance(this)
         palette = AppPalettes.all[intent.getIntExtra(EXTRA_PALETTE_IDX, 0).coerceIn(0, AppPalettes.all.size - 1)]
+        applySystemBars(binding.rootPrefs, palette.background)
 
         binding.rootPrefs.setBackgroundColor(palette.background)
         setSupportActionBar(binding.toolbar)
@@ -63,6 +66,8 @@ class PreferencesActivity : BaseActivity() {
         binding.tvNameSub.setTextColor(palette.accent)
         binding.cardLanguage.setCardBackgroundColor(palette.surface)
         binding.tvCurrentLanguage.setTextColor(palette.textPrimary)
+        binding.cardAbout.setCardBackgroundColor(palette.surface)
+        binding.tvAboutLabel.setTextColor(palette.textPrimary)
 
         setupUI()
     }
@@ -92,6 +97,42 @@ class PreferencesActivity : BaseActivity() {
         binding.cardLanguage.setOnClickListener {
             startActivity(Intent(this, LanguageSelectActivity::class.java))
         }
+        binding.cardAbout.setOnClickListener { showAboutDialog() }
+    }
+
+    // ── ACERCA DE / LICENCIAS ─────────────────────────────────────────
+    // Stockfish se distribuye bajo GPLv3: la licencia exige mostrar el
+    // aviso, el texto de la licencia y dónde obtener su código fuente.
+
+    private fun showAboutDialog() {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }
+            .getOrNull().orEmpty()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.about_title))
+            .setMessage(getString(R.string.about_message, version))
+            .setPositiveButton(getString(R.string.about_view_license)) { _, _ -> showLicenseDialog() }
+            .setNeutralButton(getString(R.string.about_source_code)) { _, _ ->
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(STOCKFISH_SOURCE_URL))) }
+            }
+            .setNegativeButton(getString(R.string.about_close), null)
+            .show()
+    }
+
+    private fun showLicenseDialog() {
+        val text = runCatching { assets.open(LICENSE_ASSET).bufferedReader().use { it.readText() } }
+            .getOrDefault(STOCKFISH_SOURCE_URL)
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize  = 11f
+            setTextIsSelectable(true)
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.about_license_title))
+            .setView(ScrollView(this).apply { addView(tv) })
+            .setPositiveButton(getString(R.string.about_close), null)
+            .show()
     }
 
     private fun setPieceColor(color: PlayerPieceColor) { prefs.playerPieceColor = color; updateColorUI() }

@@ -17,7 +17,6 @@ import com.marsan.chess.data.repository.GameRepository
 import com.marsan.chess.ui.BaseActivity
 import com.marsan.chess.ui.replay.GameRecordingsActivity
 import com.marsan.chess.ui.main.AppPalettes
-import com.marsan.chess.util.applySystemBarsPadding
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -250,7 +249,7 @@ class StatsActivity : BaseActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val tvPoints = TextView(this).apply {
-            text     = "0 pts"
+            text     = getString(R.string.stats_points_short, 0)
             textSize = 24f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(palette.surface)
@@ -262,7 +261,7 @@ class StatsActivity : BaseActivity() {
         scroll.addView(container)
         root.addView(scroll)
         setContentView(root)
-        root.applySystemBarsPadding()
+        applySystemBars(root, palette.background)
 
         if (playerName.isNotEmpty()) {
             lifecycleScope.launch {
@@ -273,7 +272,7 @@ class StatsActivity : BaseActivity() {
                     tvLosses.text    = player.gamesLost.toString()
                     tvDraws.text     = player.gamesDraw.toString()
                     tvAbandoned.text = player.gamesResigned.toString()
-                    tvPoints.text    = "${player.totalPoints} pts"
+                    tvPoints.text    = getString(R.string.stats_points_short, player.totalPoints)
                 }
             }
         }

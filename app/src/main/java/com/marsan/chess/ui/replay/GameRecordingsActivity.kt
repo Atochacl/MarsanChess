@@ -19,7 +19,6 @@ import com.marsan.chess.data.repository.GameRecordRepository
 import com.marsan.chess.ui.BaseActivity
 import com.marsan.chess.ui.main.AppPalette
 import com.marsan.chess.ui.main.AppPalettes
-import com.marsan.chess.util.applySystemBarsPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -173,7 +172,7 @@ class GameRecordingsActivity : BaseActivity() {
         root.addView(scroll)
 
         setContentView(root)
-        root.applySystemBarsPadding()
+        applySystemBars(root, palette.background)
     }
 
     private fun makeAccentBtn(text: String, bgColor: Int, txtColor: Int, border: Int) =

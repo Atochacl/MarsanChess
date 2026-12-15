@@ -74,7 +74,12 @@ class StockfishEngine(private val context: Context) {
 
     // ── Mejor movimiento (modo juego, con fuerza limitada) ────────────
 
-    suspend fun getBestMove(fen: String, difficultyLevel: Int): String? =
+    /**
+     * [uciMoves]: jugadas hechas desde [fen]. Con ellas Stockfish conoce el
+     * historial (repeticiones y regla de las 50 jugadas), que un FEN suelto
+     * no le da.
+     */
+    suspend fun getBestMove(fen: String, difficultyLevel: Int, uciMoves: List<String> = emptyList()): String? =
         withContext(Dispatchers.IO) {
             if (!isReady) return@withContext null
             try {
@@ -88,7 +93,7 @@ class StockfishEngine(private val context: Context) {
                 send("setoption name MultiPV value 1")
                 send("ucinewgame")
                 sync()
-                send("position fen $fen")
+                send(if (uciMoves.isEmpty()) "position fen $fen" else "position fen $fen moves ${uciMoves.joinToString(" ")}")
                 send("go movetime $timeMs")
 
                 val result = waitFor("bestmove", (timeMs + 2000).toLong())

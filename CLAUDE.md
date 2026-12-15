@@ -28,7 +28,9 @@ y restaura el archivo al terminar. No editar ese archivo a mano.
 ```
 engine/      Lógica de ajedrez pura (sin Android salvo GameController y StockfishEngine)
   Board, MoveGenerator     tablero (row 0 = fila 8, col 0 = columna a) y jugadas legales
-  GameController           una partida: turnos, relojes, deshacer, fin, jugadas de la CPU
+  GameController           una partida: turnos, relojes (pausa en segundo plano), deshacer,
+                           fin, jugadas de la CPU; restoreGame() retoma tras recrear la pantalla
+  DrawRules                tablas por triple repetición y regla de las 50 jugadas
   StockfishEngine          proceso UCI; juego con Skill Level y análisis determinista
   ChessEngine, Evaluator   motor interno de RESPALDO (minimax) si Stockfish no arranca
   MoveReviewer             clasifica una jugada (mejor, imprecisión, error...) con Stockfish
@@ -42,10 +44,11 @@ util/        PreferencesManager, LocaleHelper, SoundManager, PieceAssets, extens
 
 ## Reglas importantes
 
-- **Base de datos**: usa `fallbackToDestructiveMigration`. Cambiar cualquier `@Entity`
-  sin escribir una `Migration` y subir `version` BORRA los datos de los usuarios.
-  Las tablas `arcade_progress` y `tutorial_progress` no se usan pero se conservan
-  por eso. Los enums `GameResult`/`GameMode` se guardan por nombre: no renombrarlos.
+- **Base de datos** (versión 3, la primera publicada): los datos de los usuarios no
+  se borran. Cambiar una `@Entity` exige subir `version`, agregar su `Migration` a
+  `MIGRATIONS` (Database.kt) y subir a git el esquema nuevo de `app/schemas/`; sin
+  Migration la app se cierra al abrir la base. Las tablas `arcade_progress` y
+  `tutorial_progress` no se usan pero se conservan. Los enums `GameResult`/`GameMode` se guardan por nombre: no renombrarlos.
 - **Textos**: todo texto visible va en `res/values/` (ES) y `res/values-en/` (EN) con
   las mismas claves. `strings.xml` = general, `strings_analysis.xml` = replay y análisis.
   Los textos `an2_*` y `piece_*` se piden por nombre (`getIdentifier`), Lint no los ve:
@@ -59,7 +62,12 @@ util/        PreferencesManager, LocaleHelper, SoundManager, PieceAssets, extens
   es siempre desde `playerColor` (en 2 jugadores, el Jugador 1).
 - **Estilo de pieza**: `PieceAssets` es el único mapeo estilo → imagen
   (1 clásico, 2 Unicode, 3 Lichess por defecto).
-- **Edge-to-edge** (targetSdk 35): cada pantalla aplica `applySystemBarsPadding()` a su raíz
-  (MainActivity maneja sus propios insets).
+- **Edge-to-edge** (targetSdk 36): cada pantalla llama `applySystemBars(raíz, fondo)` de
+  BaseActivity (márgenes + íconos de barra según el fondo); MainActivity maneja sus
+  propios insets. El Atrás va por `OnBackPressedDispatcher` (`onBackPressed` ya no se llama).
+- **Stockfish es GPLv3**: Preferencias > Acerca de muestra el aviso, la licencia
+  (`assets/licenses/`) y el enlace al código fuente de la versión incluida (16).
+- **Publicación**: guía en `docs/PUBLICAR_EN_PLAY.md`. La firma de release lee
+  `keystore.properties` (nunca en git; ver `keystore.properties.example`).
 - Antes de tocar `Board`/`MoveGenerator`, correr los tests perft: cualquier error en
   enroque, al paso o coronación cambia los conteos.
