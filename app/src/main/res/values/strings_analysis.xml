@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Reproducción y análisis de jugadas (Fix58) -->
+    <!-- Reproducción y análisis de jugadas -->
     <string name="color_white">Blancas</string>
     <string name="color_black">Negras</string>
     <string name="piece_king">el Rey</string>
@@ -9,7 +9,6 @@
     <string name="piece_bishop">el Alfil</string>
     <string name="piece_knight">el Caballo</string>
     <string name="piece_pawn">el peón</string>
-    <string name="piece_generic">la pieza</string>
 
     <string name="replay_no_moves">Partida sin movimientos grabados</string>
     <string name="replay_move_label">Movimiento %1$d / %2$d  -  Jugada %3$d (%4$s)</string>

@@ -7,19 +7,12 @@ import android.util.Log
 import com.marsan.chess.R
 
 /**
- * Reproduce sonidos de ajedrez usando SoundPool (baja latencia).
- *
- * Sonidos usados (archivos en res/raw/):
- *   chess_move.ogg     → pieza se mueve a casilla vacía
- *   chess_capture.ogg  → pieza captura a otra
- *   chess_check.ogg    → jaque al rey
- *   chess_end.ogg      → fin de partida (jaque mate / tablas)
- *   chess_castle.ogg   → enroque
- *
- * Descarga gratuita recomendada: https://www.freesound.org
- * Busca "chess move wood" o similar, licencia CC0.
- * Alternativa: los sonidos de Lichess (Apache 2.0) en
- * https://github.com/lichess-org/lila/tree/master/public/sound/standard
+ * Sonidos de ajedrez con SoundPool (baja latencia). Archivos en res/raw/:
+ *   chess_move    → pieza se mueve a casilla vacía
+ *   chess_capture → captura
+ *   chess_check   → jaque
+ *   chess_end     → fin de partida
+ *   chess_castle  → enroque
  */
 class SoundManager private constructor(context: Context) {
 
@@ -38,9 +31,7 @@ class SoundManager private constructor(context: Context) {
     private var idCheck   = 0
     private var idEnd     = 0
     private var idCastle  = 0
-    private var loaded    = false
-
-    private var enabled = true   // se puede silenciar desde preferencias
+    @Volatile private var loaded = false
 
     init {
         try {
@@ -63,16 +54,9 @@ class SoundManager private constructor(context: Context) {
     fun playEnd()     = play(idEnd)
     fun playCastle()  = play(idCastle)
 
-    fun setEnabled(on: Boolean) { enabled = on }
-
     private fun play(soundId: Int) {
-        if (!enabled || !loaded || soundId == 0) return
+        if (!loaded || soundId == 0) return
         pool.play(soundId, 0.8f, 0.8f, 1, 0, 1.0f)
-    }
-
-    fun release() {
-        pool.release()
-        loaded = false
     }
 
     companion object {
@@ -82,7 +66,7 @@ class SoundManager private constructor(context: Context) {
 
         fun getInstance(context: Context): SoundManager =
             INSTANCE ?: synchronized(this) {
-                SoundManager(context.applicationContext).also { INSTANCE = it }
+                INSTANCE ?: SoundManager(context.applicationContext).also { INSTANCE = it }
             }
     }
 }

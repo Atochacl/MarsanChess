@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Game replay and move analysis (Fix58) -->
+    <!-- Game replay and move analysis -->
     <string name="color_white">White</string>
     <string name="color_black">Black</string>
     <string name="piece_king">the King</string>
@@ -9,7 +9,6 @@
     <string name="piece_bishop">the Bishop</string>
     <string name="piece_knight">the Knight</string>
     <string name="piece_pawn">the pawn</string>
-    <string name="piece_generic">the piece</string>
 
     <string name="replay_no_moves">Game with no recorded moves</string>
     <string name="replay_move_label">Move %1$d / %2$d  -  Turn %3$d (%4$s)</string>

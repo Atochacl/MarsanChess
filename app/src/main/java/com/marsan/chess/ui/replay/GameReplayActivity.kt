@@ -12,8 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.appcompat.widget.Toolbar
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.lifecycleScope
 import com.marsan.chess.R
 import com.marsan.chess.data.repository.GameRecordRepository
@@ -23,10 +22,12 @@ import com.marsan.chess.ui.game.BoardPalette
 import com.marsan.chess.ui.game.BoardView
 import com.marsan.chess.ui.main.AppPalette
 import com.marsan.chess.ui.main.AppPalettes
+import com.marsan.chess.util.PieceAssets
+import com.marsan.chess.util.PreferencesManager
+import com.marsan.chess.util.applySystemBarsPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 
 class GameReplayActivity : BaseActivity() {
 
@@ -45,6 +46,7 @@ class GameReplayActivity : BaseActivity() {
 
     // ── Estado ────────────────────────────────────────────────────────
     private var moves:  List<Move>  = emptyList()
+    private var moveUcis: List<String> = emptyList()   // moves en UCI (para el libro de aperturas)
     private var boards: List<Board> = emptyList()
     private var currentStep = 0
     private var isAutoPlaying = false
@@ -64,7 +66,7 @@ class GameReplayActivity : BaseActivity() {
         val quality:     Int,
         val label:       String,   // "Error", "Mejor jugada"...
         val chipColor:   Int,
-        val pieceType:   PieceType?,
+        val pieceType:   PieceType,
         val pieceColor:  PieceColor,
         val moveText:    String,   // "12... Cxe5"
         val subText:     String,   // "Negras · Jugada 12 · Captura · Jaque"
@@ -144,6 +146,7 @@ class GameReplayActivity : BaseActivity() {
                 moves  = result.moves
                 boards = result.boards
             }
+            moveUcis = moves.map { UciMoves.toUci(it) }
             detectGameOpening()
             // El tablero se muestra desde el lado del jugador, como en la
             // partida. En 2 Jugadores no hay un "jugador": blancas abajo.
@@ -172,7 +175,7 @@ class GameReplayActivity : BaseActivity() {
             val record = GameRecordRepository.getInstance(this).getById(recordId) ?: return null
             val viewColor = if (record.mode != "TWO_PLAYER" && record.playerColor == PieceColor.BLACK.name)
                 PieceColor.BLACK else PieceColor.WHITE
-            val uciList = movesFromJson(record.movesJson)
+            val uciList = GameRecordRepository.movesFromJson(record.movesJson)
             android.util.Log.d("GameReplay", "UCI moves to parse: ${uciList.size} → $uciList")
 
             val initial   = Board().apply { setup() }
@@ -183,7 +186,7 @@ class GameReplayActivity : BaseActivity() {
             for (uci in uciList) {
                 // Parsear UCI directamente sin validar contra lista legal
                 // Esto evita que movimientos por castling/en-passant se salteen
-                val move = parseUciDirect(uci, current)
+                val move = UciMoves.parseUciDirect(uci, current)
                 if (move == null) {
                     android.util.Log.w("GameReplay", "Could not parse UCI: '$uci'")
                     continue
@@ -201,13 +204,6 @@ class GameReplayActivity : BaseActivity() {
         }
     }
 
-    /**
-     * Convierte UCI a Move sin validar contra movimientos legales.
-     * Detecta enroque y al paso por contexto del tablero (ver UciMoves).
-     */
-    private fun parseUciDirect(uci: String, board: Board): Move? =
-        UciMoves.parseUciDirect(uci, board)
-
     // ── Layout ────────────────────────────────────────────────────────
 
     private fun buildLayout() {
@@ -217,19 +213,7 @@ class GameReplayActivity : BaseActivity() {
             setBackgroundColor(palette.background)
         }
 
-        // ── EDGE-TO-EDGE (Android 15 / targetSdk 35) ─────────────────
-        // El sistema ahora dibuja la app DETRÁS de las barras (estado y
-        // navegación). Este listener lee el tamaño real de las barras en
-        // CADA teléfono (gestos, 3 botones, notch...) y lo aplica como
-        // padding, para que ningún control quede tapado ni inaccesible.
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or
-                WindowInsetsCompat.Type.displayCutout()
-            )
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            WindowInsetsCompat.CONSUMED
-        }
+        root.applySystemBarsPadding()   // edge-to-edge (Android 15)
 
         val toolbar = Toolbar(this).apply {
             title = getString(R.string.replay_title)
@@ -449,11 +433,11 @@ class GameReplayActivity : BaseActivity() {
             val colorStr = getString(if (isWhite) R.string.color_white else R.string.color_black)
             tvMoveLabel.text = getString(R.string.replay_move_label,
                 currentStep, total, moveNum, colorStr)
-            tvMoveUci.text   = moveToUci(move)
+            tvMoveUci.text   = UciMoves.toUci(move)
         }
         val cached = analysisCache[currentStep]
         if (cached != null) {
-            showCachedAnalysis(cached)
+            renderAnalysis(cached)
         } else {
             // Sin análisis para este paso: ocultamos el panel para no
             // mostrar el comentario de otra jugada por accidente.
@@ -470,88 +454,11 @@ class GameReplayActivity : BaseActivity() {
 
     // ── Análisis ──────────────────────────────────────────────────────
 
-
-    // ── Sistema de detección de aperturas ────────────────────────────
-    // Mapa de secuencias UCI → nombre de apertura
-    // Clave: primeros N movimientos en notación UCI separados por espacio
-    private val OPENING_BOOK = mapOf(
-        // Aperturas de peón rey (1.e4)
-        "e2e4"                          to R.string.op_kings_pawn,
-        "e2e4 e7e5"                     to R.string.op_open_game,
-        "e2e4 e7e5 g1f3"               to R.string.op_kings_knight,
-        "e2e4 e7e5 g1f3 b8c6"          to R.string.op_italian_spanish,
-        "e2e4 e7e5 g1f3 b8c6 f1c4"     to R.string.op_italian,
-        "e2e4 e7e5 g1f3 b8c6 f1b5"     to R.string.op_ruy_lopez,
-        "e2e4 e7e5 f2f4"               to R.string.op_kings_gambit,
-        "e2e4 e7e5 f2f4 e5f4"          to R.string.op_kings_gambit_acc,
-        "e2e4 e7e5 f2f4 d8h4"          to R.string.op_kings_gambit_dec,
-        "e2e4 e7e5 g1f3 g8f6"          to R.string.op_petrov,
-        "e2e4 e7e5 g1f3 f7f5"          to R.string.op_latvian,
-        "e2e4 c7c5"                     to R.string.op_sicilian,
-        "e2e4 c7c5 g1f3 d7d6"          to R.string.op_sicilian_najdorf,
-        "e2e4 c7c5 g1f3 b8c6"          to R.string.op_sicilian_classical,
-        "e2e4 c7c5 g1f3 e7e6"          to R.string.op_sicilian_scheveningen,
-        "e2e4 e7e6"                     to R.string.op_french,
-        "e2e4 e7e6 d2d4 d7d5"          to R.string.op_french_main,
-        "e2e4 e7e6 d2d4 d7d5 b1c3"     to R.string.op_french_winawer,
-        "e2e4 c7c6"                     to R.string.op_caro_kann,
-        "e2e4 c7c6 d2d4 d7d5"          to R.string.op_caro_kann_main,
-        "e2e4 d7d5"                     to R.string.op_scandinavian,
-        "e2e4 d7d5 e4d5"               to R.string.op_scandinavian_acc,
-        "e2e4 d7d6"                     to R.string.op_pirc,
-        "e2e4 g7g6"                     to R.string.op_modern,
-        "e2e4 d7d6 d2d4 g8f6 b1c3 g7g6" to R.string.op_pirc_classical,
-        // Aperturas de peón dama (1.d4)
-        "d2d4"                          to R.string.op_queens_pawn,
-        "d2d4 d7d5"                     to R.string.op_queens_game,
-        "d2d4 d7d5 c2c4"               to R.string.op_queens_gambit,
-        "d2d4 d7d5 c2c4 d5c4"          to R.string.op_qga,
-        "d2d4 d7d5 c2c4 e7e6"          to R.string.op_qgd,
-        "d2d4 d7d5 c2c4 c7c6"          to R.string.op_slav,
-        "d2d4 g8f6"                     to R.string.op_indian,
-        "d2d4 g8f6 c2c4 g7g6"          to R.string.op_kings_indian,
-        "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7" to R.string.op_grunfeld,
-        "d2d4 g8f6 c2c4 e7e6"          to R.string.op_nimzo_queens,
-        "d2d4 g8f6 c2c4 e7e6 b1c3 f8b4" to R.string.op_nimzo,
-        "d2d4 g8f6 c2c4 e7e6 g1f3 b7b6"  to R.string.op_queens_indian,
-        "d2d4 d7d6 c2c4 g8f6 b1c3 g7g6" to R.string.op_kings_indian_classical,
-        // Aperturas de flanco / Inglesa
-        "c2c4"                          to R.string.op_english,
-        "c2c4 e7e5"                     to R.string.op_english_rev,
-        "c2c4 c7c5"                     to R.string.op_english_sym,
-        "g1f3"                          to R.string.op_reti,
-        "g1f3 d7d5 c2c4"               to R.string.op_reti_main,
-        "g2g3"                          to R.string.op_benko,
-        "b2b3"                          to R.string.op_larsen,
-        "f2f4"                          to R.string.op_bird
-    )
-
-    /** Busca la línea de libro más larga que coincide con el inicio de la partida. */
+    /** Apertura de la partida (ver OpeningBook): se nombra una sola vez. */
     private fun detectGameOpening() {
-        val seq = moves.joinToString(" ") { moveToUci(it) }
-        var bestKey = ""
-        for ((key, nameRes) in OPENING_BOOK) {
-            val matches = seq == key || seq.startsWith("$key ")
-            if (matches && key.length > bestKey.length) { bestKey = key; openingNameRes = nameRes }
-        }
-        openingPlies = if (bestKey.isEmpty()) 0 else bestKey.split(" ").size
-    }
-
-    /**
-     * Determina si el movimiento es parte de teoría de apertura reconocida.
-     * Un movimiento es "teórico" solo si la secuencia COMPLETA hasta él
-     * (inclusive) coincide con una línea del libro o es prefijo de una.
-     *
-     * FIX: la versión anterior tenía dos errores:
-     *   1. take(moveIndex) excluía la jugada analizada (off-by-one).
-     *   2. La condición seq.startsWith(primerMovimiento) marcaba como
-     *      "teórica" CUALQUIER jugada de una partida que empezara con
-     *      e4/d4/c4, incluso disparates como g2g4 en la jugada 5.
-     */
-    private fun isTheoreticalMove(moveIndex: Int): Boolean {
-        if (moveIndex < 0) return false
-        val seq = moves.take(moveIndex + 1).joinToString(" ") { moveToUci(it) }
-        return OPENING_BOOK.keys.any { key -> key == seq || key.startsWith("$seq ") }
+        val opening = OpeningBook.detect(moveUcis)
+        openingNameRes = opening?.nameRes
+        openingPlies   = opening?.plies ?: 0
     }
 
     private fun analyzeCurrentPosition() {
@@ -568,7 +475,7 @@ class GameReplayActivity : BaseActivity() {
         }
 
         // Un análisis por paso: si ya existe en caché, solo lo mostramos.
-        analysisCache[currentStep]?.let { showCachedAnalysis(it); return }
+        analysisCache[currentStep]?.let { renderAnalysis(it); return }
 
         // La jugada que se analiza es moves[currentStep-1]
         // El tablero ANTES de esa jugada es boards[currentStep-1]
@@ -585,7 +492,7 @@ class GameReplayActivity : BaseActivity() {
 
         val stepAtRequest = currentStep   // por si el usuario navega mientras analiza
         val moveNum       = ((stepAtRequest - 1) / 2) + 1
-        val isBook        = isTheoreticalMove(stepAtRequest - 1)
+        val isBook        = OpeningBook.isTheory(moveUcis, stepAtRequest - 1)
 
         lifecycleScope.launch {
             try {
@@ -656,8 +563,6 @@ class GameReplayActivity : BaseActivity() {
         tvAnalysis.text            = msg
     }
 
-    private fun showCachedAnalysis(result: MoveAnalysisResult) = renderAnalysis(result)
-
     private fun renderAnalysis(r: MoveAnalysisResult) {
         layoutAnalysis.visibility = View.VISIBLE
         val d = resources.displayMetrics.density
@@ -682,38 +587,19 @@ class GameReplayActivity : BaseActivity() {
     }
 
     /**
-     * Crea la vista de la pieza usando EXACTAMENTE el mismo recurso que
-     * dibuja el tablero: drawable piece_/piece3_ según el estilo activo
-     * en preferencias, o el símbolo Unicode si el estilo es 2 (o si el
-     * drawable no existe).
+     * La pieza del encabezado, con EXACTAMENTE el mismo estilo que el
+     * tablero (imagen según preferencias, o símbolo Unicode).
      */
-    private fun makePieceView(type: PieceType?, color: PieceColor): View {
-        val stylePref = com.marsan.chess.util.PreferencesManager
-            .getInstance(this).pieceStyle
-        if (type != null && stylePref != 2) {
-            val prefix = if (stylePref == 3) "piece3" else "piece"
-            val c      = if (color == PieceColor.WHITE) "w" else "b"
-            val resId  = resources.getIdentifier(
-                "${prefix}_${c}_${type.name.lowercase()}", "drawable", packageName)
-            if (resId != 0) {
-                return ImageView(this).apply {
-                    setImageResource(resId)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                }
+    private fun makePieceView(type: PieceType, color: PieceColor): View {
+        val res = PieceAssets.drawableFor(type, color, PreferencesManager.getInstance(this).pieceStyle)
+        if (res != null) {
+            return ImageView(this).apply {
+                setImageResource(res)
+                scaleType = ImageView.ScaleType.FIT_CENTER
             }
         }
-        // Estilo Unicode (o drawable inexistente): mismo símbolo del tablero
         return TextView(this).apply {
-            text = when (color) {
-                PieceColor.WHITE -> when (type) {
-                    PieceType.KING -> "♔"; PieceType.QUEEN -> "♕"; PieceType.ROOK -> "♖"
-                    PieceType.BISHOP -> "♗"; PieceType.KNIGHT -> "♘"; else -> "♙"
-                }
-                PieceColor.BLACK -> when (type) {
-                    PieceType.KING -> "♚"; PieceType.QUEEN -> "♛"; PieceType.ROOK -> "♜"
-                    PieceType.BISHOP -> "♝"; PieceType.KNIGHT -> "♞"; else -> "♟"
-                }
-            }
+            text     = Piece(type, color).symbol
             textSize = 20f
             gravity  = Gravity.CENTER
             setTextColor(palette.textPrimary)
@@ -744,16 +630,7 @@ class GameReplayActivity : BaseActivity() {
      * combinen con cualquier tema sin definirlos uno a uno.
      */
     private fun blendColors(base: Int, tint: Int, ratio: Float): Int =
-        androidx.core.graphics.ColorUtils.blendARGB(base, tint, ratio)
-
-    private fun moveToUci(move: Move): String = UciMoves.toUci(move)
-
-    private fun movesFromJson(json: String): List<String> {
-        return try {
-            val arr = JSONArray(json)
-            (0 until arr.length()).map { arr.getString(it) }
-        } catch (_: Exception) { emptyList() }
-    }
+        ColorUtils.blendARGB(base, tint, ratio)
 
     override fun onDestroy() {
         super.onDestroy()

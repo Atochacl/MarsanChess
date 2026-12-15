@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Recursos que se cargan por NOMBRE (getIdentifier) y que Lint o el
+  reductor de recursos no pueden ver como "usados":
+    - an2_* y piece_*: textos del comentario de análisis (MoveCommentBuilder
+      pide las claves como texto, ver GameReplayActivity.analysisText).
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/an2_*,@array/an2_*,@string/piece_*" />

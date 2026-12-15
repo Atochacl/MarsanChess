@@ -8,24 +8,11 @@ import java.io.File
 import java.io.PrintWriter
 
 /**
- * Resultado de análisis de una posición.
+ * Integración de Stockfish vía protocolo UCI.
  *
- * IMPORTANTE: scoreCp y mateIn están SIEMPRE normalizados a la
- * perspectiva de las BLANCAS, sin importar de quién sea el turno.
- *   scoreCp > 0  → ventaja blanca
- *   scoreCp < 0  → ventaja negra
- *   mateIn = 3   → blancas dan mate en 3
- *   mateIn = -2  → negras dan mate en 2
- */
-data class EngineAnalysis(
-    val scoreCp: Int,
-    val mateIn: Int?,
-    val bestMove: String?,
-    val depth: Int
-)
-
-/**
- * Integración de Stockfish via protocolo UCI.
+ * Las puntuaciones que devuelve el análisis están SIEMPRE normalizadas a
+ * la perspectiva de las BLANCAS (positivo = ventaja blanca), sin importar
+ * de quién sea el turno.
  *
  * ESTRATEGIA SELinux-safe:
  * Android 10+ bloquea la ejecución de binarios desde filesDir por política
@@ -34,11 +21,11 @@ data class EngineAnalysis(
  *
  * El binario debe llamarse "libstockfish.so" y colocarse en:
  *   app/src/main/jniLibs/arm64-v8a/libstockfish.so
- * (solo arm64-v8a: la app está limitada a dispositivos de 64 bits
- *  mediante abiFilters en build.gradle)
+ * (solo existe la versión arm64-v8a; en otras arquitecturas el motor no
+ *  arranca y el juego usa el motor interno ChessEngine)
  *
  * También requiere en app/build.gradle:
- *   android { packagingOptions { jniLibs { useLegacyPackaging = true } } }
+ *   android { packaging { jniLibs { useLegacyPackaging = true } } }
  */
 class StockfishEngine(private val context: Context) {
 
@@ -46,18 +33,6 @@ class StockfishEngine(private val context: Context) {
     private var writer: PrintWriter? = null
     private var reader: java.io.BufferedReader? = null
     private var isReady = false
-
-    // ── Niveles de dificultad ─────────────────────────────────────────
-    // HALLAZGO (verificado contra Stockfish real): UCI_Elo tiene un
-    // MÍNIMO de 1320. Los antiguos valores 200/600/1000 se recortaban
-    // silenciosamente a 1320, así que los niveles 1-3 jugaban con la
-    // MISMA fuerza (~jugador de club) — imposible para principiantes.
-    //
-    // Solución: usar "Skill Level" (0-20), que sí llega a nivel
-    // principiante. Escalera validada con matches motor-vs-motor:
-    // cada nivel le gana con claridad al anterior.
-    private val SKILL_BY_LEVEL = mapOf(1 to 0, 2 to 3, 3 to 8, 4 to 14)
-    private val TIME_BY_LEVEL  = mapOf(1 to 100, 2 to 300, 3 to 800, 4 to 1500, 5 to 3000)
 
     // ── Inicializar ───────────────────────────────────────────────────
 
@@ -104,19 +79,12 @@ class StockfishEngine(private val context: Context) {
             if (!isReady) return@withContext null
             try {
                 val timeMs = TIME_BY_LEVEL[difficultyLevel] ?: 800
-
-                if (difficultyLevel < 5) {
-                    // Skill Level introduce errores deliberados acordes al
-                    // nivel; UCI_LimitStrength debe ir apagado para que no
-                    // interfiera con el skill elegido.
-                    send("setoption name UCI_LimitStrength value false")
-                    send("setoption name Skill Level value ${SKILL_BY_LEVEL[difficultyLevel] ?: 8}")
-                } else {
-                    // Nivel 5: fuerza completa del motor
-                    send("setoption name UCI_LimitStrength value false")
-                    send("setoption name Skill Level value 20")
-                }
-
+                // Skill Level introduce errores deliberados acordes al nivel
+                // (nivel 5 = 20 = fuerza completa). UCI_LimitStrength debe ir
+                // apagado para que no interfiera con el skill elegido.
+                val skill = if (difficultyLevel >= 5) 20 else SKILL_BY_LEVEL[difficultyLevel] ?: 8
+                send("setoption name UCI_LimitStrength value false")
+                send("setoption name Skill Level value $skill")
                 send("setoption name MultiPV value 1")
                 send("ucinewgame")
                 sync()
@@ -248,16 +216,6 @@ class StockfishEngine(private val context: Context) {
     }
 
     /**
-     * Una sola línea: evaluación + mejor jugada. Se mantiene por
-     * compatibilidad; usa la misma búsqueda que analyzeLines.
-     */
-    suspend fun analyzePosition(fen: String, depth: Int = 12): EngineAnalysis {
-        val line = analyzeLines(fen, depth, multiPv = 1).firstOrNull()
-            ?: return EngineAnalysis(0, null, null, 0)
-        return EngineAnalysis(line.scoreCp, line.mateIn, line.pv.firstOrNull(), line.depth)
-    }
-
-    /**
      * Normalización de perspectiva: UCI reporta la puntuación desde el
      * punto de vista del JUGADOR QUE MUEVE. Si mueven las negras se
      * invierte, para que el resultado sea siempre "blancas positivo".
@@ -281,13 +239,6 @@ class StockfishEngine(private val context: Context) {
         send("isready")
         return waitFor("readyok", 3000) != null
     }
-
-    /**
-     * COMPATIBILIDAD: mantiene la firma antigua. Usa la búsqueda
-     * unificada y la perspectiva corregida.
-     */
-    @Deprecated("Usar analyzeLines(), que además devuelve la variante")
-    suspend fun evaluatePosition(fen: String): Int = analyzePosition(fen).scoreCp
 
     // ── Cleanup ───────────────────────────────────────────────────────
 
@@ -335,8 +286,8 @@ class StockfishEngine(private val context: Context) {
         if (!binary.exists()) {
             Log.e(TAG, "libstockfish.so NOT FOUND en $nativeDir. Check:")
             Log.e(TAG, "  1. Archivo en app/src/main/jniLibs/arm64-v8a/libstockfish.so")
-            Log.e(TAG, "  2. build.gradle: packagingOptions { jniLibs { useLegacyPackaging = true } }")
-            Log.e(TAG, "  3. build.gradle: ndk { abiFilters 'arm64-v8a' }")
+            Log.e(TAG, "  2. build.gradle: packaging { jniLibs { useLegacyPackaging = true } }")
+            Log.e(TAG, "  3. El dispositivo es arm64-v8a (no hay binario para otras ABI)")
             logAvailableLibraries(nativeDir)
             return null
         }
@@ -360,5 +311,17 @@ class StockfishEngine(private val context: Context) {
 
     companion object {
         private const val TAG = "StockfishEngine"
+
+        // ── Niveles de dificultad ─────────────────────────────────────
+        // HALLAZGO (verificado contra Stockfish real): UCI_Elo tiene un
+        // MÍNIMO de 1320. Los antiguos valores 200/600/1000 se recortaban
+        // silenciosamente a 1320, así que los niveles 1-3 jugaban con la
+        // MISMA fuerza (~jugador de club) — imposible para principiantes.
+        //
+        // Solución: usar "Skill Level" (0-20), que sí llega a nivel
+        // principiante. Escalera validada con matches motor-vs-motor:
+        // cada nivel le gana con claridad al anterior.
+        private val SKILL_BY_LEVEL = mapOf(1 to 0, 2 to 3, 3 to 8, 4 to 14)
+        private val TIME_BY_LEVEL  = mapOf(1 to 100, 2 to 300, 3 to 800, 4 to 1500, 5 to 3000)
     }
 }

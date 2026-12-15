@@ -5,14 +5,12 @@ import androidx.appcompat.app.AppCompatActivity
 import com.marsan.chess.util.LocaleHelper
 
 /**
- * Todas las Activities extienden esta clase para que el locale
- * se aplique automáticamente antes de inflar cualquier layout.
+ * Todas las Activities extienden esta clase para que el idioma elegido
+ * se aplique antes de inflar cualquier layout.
  */
 open class BaseActivity : AppCompatActivity() {
 
     override fun attachBaseContext(newBase: Context) {
-        val langCode = LocaleHelper.getLanguageCode(newBase)
-        val localizedContext = LocaleHelper.applyLocale(newBase, langCode)
-        super.attachBaseContext(localizedContext)
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
     }
 }

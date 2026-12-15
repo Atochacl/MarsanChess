@@ -90,7 +90,7 @@ class MoveCommentBuilder(private val t: AnalysisText) {
                 lossConfirmed(-materialVsBest) ->
                 t.s("an2_loses_material", materialName(-r.materialPlayed, r.lostType), replySan, color)
 
-            bad && r.bestIsRecapture && bestSan != null && capturedNow(r) == null && lossConfirmed(1) ->
+            bad && r.bestIsRecapture && bestSan != null && r.capturedType == null && lossConfirmed(1) ->
                 t.s("an2_no_recapture", bestSan)
 
             bad && materialVsBest <= -2 && bestSan != null && lossConfirmed(-materialVsBest) ->
@@ -218,8 +218,6 @@ class MoveCommentBuilder(private val t: AnalysisText) {
     }
 
     // ── Ayudas de texto ───────────────────────────────────────────────
-
-    private fun capturedNow(r: MoveReview) = r.capturedType
 
     private fun nextNumber(r: MoveReview) =
         if (r.mover == PieceColor.BLACK) r.moveNumber + 1 else r.moveNumber

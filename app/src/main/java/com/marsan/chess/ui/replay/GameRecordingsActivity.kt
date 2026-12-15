@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
@@ -18,10 +19,10 @@ import com.marsan.chess.data.repository.GameRecordRepository
 import com.marsan.chess.ui.BaseActivity
 import com.marsan.chess.ui.main.AppPalette
 import com.marsan.chess.ui.main.AppPalettes
+import com.marsan.chess.util.applySystemBarsPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -61,15 +62,14 @@ class GameRecordingsActivity : BaseActivity() {
         repo       = GameRecordRepository.getInstance(this)
 
         buildLayout()
+        onBackPressedDispatcher.addCallback(this) {
+            if (selectionMode) exitSelectionMode() else finish()
+        }
 
         lifecycleScope.launch {
             repo.observeAll().collectLatest { records ->
-                withContext(Dispatchers.Main) {
-                    if (!isDestroyed && !isFinishing) {
-                        allRecords = records
-                        renderList(records)
-                    }
-                }
+                allRecords = records
+                renderList(records)
             }
         }
     }
@@ -173,6 +173,7 @@ class GameRecordingsActivity : BaseActivity() {
         root.addView(scroll)
 
         setContentView(root)
+        root.applySystemBarsPadding()
     }
 
     private fun makeAccentBtn(text: String, bgColor: Int, txtColor: Int, border: Int) =
@@ -325,7 +326,6 @@ class GameRecordingsActivity : BaseActivity() {
         selectionMode = false
         selectedIds.clear()
         supportActionBar?.title = getString(R.string.recordings_title)
-        toolbar?.navigationIcon?.setTint(palette.accent)
         renderList(allRecords)
     }
 
@@ -347,12 +347,6 @@ class GameRecordingsActivity : BaseActivity() {
         }
     }
 
-    private var toolbar: Toolbar? = null
-    override fun setSupportActionBar(toolbar: androidx.appcompat.widget.Toolbar?) {
-        this.toolbar = toolbar
-        super.setSupportActionBar(toolbar)
-    }
-
     // ── Eliminar ──────────────────────────────────────────────────────
 
     private fun confirmDeleteOne(record: GameRecordEntity) {
@@ -360,7 +354,7 @@ class GameRecordingsActivity : BaseActivity() {
             .setTitle(getString(R.string.recordings_delete_one_title))
             .setMessage(getString(R.string.recordings_delete_one_msg))
             .setPositiveButton(getString(R.string.recordings_delete_one_yes)) { _, _ ->
-                lifecycleScope.launch(Dispatchers.IO) { repo.deleteById(record.id) }
+                lifecycleScope.launch(Dispatchers.IO) { repo.deleteByIds(listOf(record.id)) }
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .show()
@@ -372,10 +366,10 @@ class GameRecordingsActivity : BaseActivity() {
             .setTitle(getString(R.string.recordings_delete_selected))
             .setMessage(getString(R.string.recordings_delete_selected_msg, count))
             .setPositiveButton(getString(R.string.recordings_delete_one_yes)) { _, _ ->
-                val toDelete = selectedIds.toSet()
-                lifecycleScope.launch(Dispatchers.IO) {
-                    toDelete.forEach { repo.deleteById(it) }
-                    withContext(Dispatchers.Main) { exitSelectionMode() }
+                val toDelete = selectedIds.toList()
+                lifecycleScope.launch {
+                    repo.deleteByIds(toDelete)   // Room ejecuta la consulta fuera del hilo principal
+                    exitSelectionMode()
                 }
             }
             .setNegativeButton(getString(R.string.cancel), null)
@@ -393,7 +387,4 @@ class GameRecordingsActivity : BaseActivity() {
             .show()
     }
 
-    override fun onBackPressed() {
-        if (selectionMode) exitSelectionMode() else super.onBackPressed()
-    }
 }

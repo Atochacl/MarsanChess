@@ -13,10 +13,6 @@ class PreferencesManager private constructor(context: Context) {
         get()      = prefs.getString(KEY_PLAYER_NAME, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PLAYER_NAME, value).apply()
 
-    var nameAsked: Boolean
-        get()      = prefs.getBoolean(KEY_NAME_ASKED, false)
-        set(value) = prefs.edit().putBoolean(KEY_NAME_ASKED, value).apply()
-
     var playerPieceColor: PlayerPieceColor
         get() {
             val name = prefs.getString(KEY_PIECE_COLOR, PlayerPieceColor.WHITE.name)
@@ -26,7 +22,7 @@ class PreferencesManager private constructor(context: Context) {
         set(value) = prefs.edit().putString(KEY_PIECE_COLOR, value.name).apply()
 
     var pieceStyle: Int
-        get()      = prefs.getInt(KEY_PIECE_STYLE, 3)   // 3 = piezas estilo Lichess por defecto
+        get()      = prefs.getInt(KEY_PIECE_STYLE, PieceAssets.STYLE_LICHESS)
         set(value) = prefs.edit().putInt(KEY_PIECE_STYLE, value).apply()
 
     var activePaletteIndex: Int
@@ -49,7 +45,6 @@ class PreferencesManager private constructor(context: Context) {
     companion object {
         private const val PREFS_NAME          = "marsan_chess_prefs"
         private const val KEY_PLAYER_NAME     = "player_name"
-        private const val KEY_NAME_ASKED      = "name_asked"
         private const val KEY_PIECE_COLOR     = "piece_color"
         private const val KEY_PIECE_STYLE     = "piece_style"
         private const val KEY_PALETTE_IDX     = "palette_idx"
@@ -61,7 +56,7 @@ class PreferencesManager private constructor(context: Context) {
 
         fun getInstance(context: Context): PreferencesManager =
             INSTANCE ?: synchronized(this) {
-                PreferencesManager(context.applicationContext).also { INSTANCE = it }
+                INSTANCE ?: PreferencesManager(context.applicationContext).also { INSTANCE = it }
             }
     }
 }

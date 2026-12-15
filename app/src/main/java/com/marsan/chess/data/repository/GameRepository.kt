@@ -1,55 +1,43 @@
 package com.marsan.chess.data.repository
 
 import android.content.Context
-import com.marsan.chess.data.db.*
-import com.marsan.chess.data.model.*
+import com.marsan.chess.data.db.GameHistoryEntity
+import com.marsan.chess.data.db.MarsanChessDatabase
+import com.marsan.chess.data.db.PlayerEntity
+import com.marsan.chess.data.model.GameResult
+import com.marsan.chess.data.model.GameSession
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
-class GameRepository(context: Context) {
+/** Estadísticas del jugador e historial de partidas. */
+class GameRepository private constructor(context: Context) {
 
     private val db         = MarsanChessDatabase.getInstance(context)
     private val playerDao  = db.playerDao()
     private val historyDao = db.gameHistoryDao()
 
-    // ── JUGADOR ───────────────────────────────────────────────────────
+    fun observePlayer(name: String): Flow<PlayerEntity?> = playerDao.observePlayer(name)
 
-    suspend fun getOrCreatePlayer(name: String): PlayerEntity {
-        return playerDao.getPlayer(name) ?: PlayerEntity(name = name).also {
-            playerDao.insertOrUpdate(it)
-        }
-    }
-
-    fun observePlayer(name: String): Flow<PlayerEntity?> =
-        playerDao.observePlayer(name)
-
-    // ── GUARDAR RESULTADO ─────────────────────────────────────────────
-    // RESIGN cuenta como partida jugada (gamesPlayed+1) y como abandonada (gamesResigned+1)
-
+    /** RESIGN cuenta como partida jugada (gamesPlayed+1) y como abandonada (gamesResigned+1). */
     suspend fun saveGameResult(session: GameSession) {
-        val won      = if (session.result == GameResult.WIN)    1 else 0
-        val lost     = if (session.result == GameResult.LOSS)   1 else 0
-        val draw     = if (session.result == GameResult.DRAW)   1 else 0
-        val resigned = if (session.result == GameResult.RESIGN) 1 else 0
-
-        getOrCreatePlayer(session.playerName)
-
+        val r = session.result
+        if (playerDao.getPlayer(session.playerName) == null) {
+            playerDao.insertOrUpdate(PlayerEntity(name = session.playerName))
+        }
         playerDao.updateStats(
             name     = session.playerName,
             points   = session.pointsEarned,
-            won      = won,
-            lost     = lost,
-            draw     = draw,
-            resigned = resigned
+            won      = if (r == GameResult.WIN)    1 else 0,
+            lost     = if (r == GameResult.LOSS)   1 else 0,
+            draw     = if (r == GameResult.DRAW)   1 else 0,
+            resigned = if (r == GameResult.RESIGN) 1 else 0
         )
-
         historyDao.insert(
             GameHistoryEntity(
                 playerName        = session.playerName,
                 mode              = session.mode.name,
                 difficulty        = session.difficulty.level,
                 arcadeRivalId     = null,
-                result            = session.result.name,
+                result            = r.name,
                 pointsEarned      = session.pointsEarned,
                 playerTimeSeconds = session.playerTimeSeconds,
                 cpuTimeSeconds    = session.cpuTimeSeconds
@@ -57,45 +45,18 @@ class GameRepository(context: Context) {
         )
     }
 
-    // ── LIMPIAR HISTORIAL ─────────────────────────────────────────────
-
     suspend fun clearHistory(playerName: String) {
         historyDao.deleteHistoryForPlayer(playerName)
         playerDao.resetStats(playerName)
     }
 
-    // ── RANKING ───────────────────────────────────────────────────────
-
-    fun getTopPlayers(): Flow<List<RankingEntry>> =
-        playerDao.getTopPlayers().map { list ->
-            list.mapIndexed { index, entity ->
-                RankingEntry(
-                    position    = index + 1,
-                    playerName  = entity.name,
-                    totalPoints = entity.totalPoints,
-                    gamesPlayed = entity.gamesPlayed
-                )
-            }
-        }
-
-    // ── HISTORIAL ─────────────────────────────────────────────────────
-
-    fun getHistoryForPlayer(name: String): Flow<List<GameHistoryEntity>> =
-        historyDao.getHistoryForPlayer(name)
-
-    // ── PUNTOS ────────────────────────────────────────────────────────
-
-    fun calculatePoints(difficulty: Difficulty): Int = difficulty.points
-
-    // ── SINGLETON ─────────────────────────────────────────────────────
-
     companion object {
         @Volatile private var INSTANCE: GameRepository? = null
 
-        fun getInstance(context: Context): GameRepository {
-            return INSTANCE ?: synchronized(this) {
-                GameRepository(context).also { INSTANCE = it }
+        fun getInstance(context: Context): GameRepository =
+            INSTANCE ?: synchronized(this) {
+                // applicationContext: el singleton vive más que cualquier Activity
+                INSTANCE ?: GameRepository(context.applicationContext).also { INSTANCE = it }
             }
-        }
     }
 }

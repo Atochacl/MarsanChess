@@ -66,20 +66,6 @@
             android:exported="false"
             android:screenOrientation="portrait"/>
 
-        <!-- Stubs — funcionalidad futura -->
-        <activity
-            android:name=".ui.tutorial.TutorialActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"/>
-        <activity
-            android:name=".ui.arcade.ArcadeActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"/>
-        <activity
-            android:name=".ui.ranking.RankingActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"/>
-
     </application>
 
 </manifest>

@@ -373,7 +373,7 @@ object MoveReviewer {
     }
 
     private fun counts(board: Board, color: PieceColor): IntArray {
-        val out = IntArray(PieceType.values().size)
+        val out = IntArray(PieceType.entries.size)
         for (r in 0..7) for (c in 0..7) {
             val p = board[r, c] ?: continue
             if (p.color == color) out[p.type.ordinal]++

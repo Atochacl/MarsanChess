@@ -1,5 +1,7 @@
 package com.marsan.chess.engine
 
+import kotlin.math.abs
+
 // ===================== PIEZAS =====================
 enum class PieceType { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING }
 enum class PieceColor { WHITE, BLACK }
@@ -124,7 +126,7 @@ class Board {
         }
 
         // Actualizar en passant target
-        if (piece.type == PieceType.PAWN && Math.abs(move.toRow - move.fromRow) == 2) {
+        if (piece.type == PieceType.PAWN && abs(move.toRow - move.fromRow) == 2) {
             b.enPassantTarget = Pair((move.fromRow + move.toRow) / 2, move.fromCol)
         }
 
@@ -160,14 +162,20 @@ class Board {
             move.toRow == 0 && move.toCol == 0 -> b.blackQueensideCastle = false
         }
 
-        // Actualizar posición del rey si capturó al rey enemigo (no debería pasar en juego legal)
-        if (piece.type == PieceType.KING) {
-            if (piece.color == PieceColor.WHITE) b.whiteKingPos = Pair(move.toRow, move.toCol)
-            else                                 b.blackKingPos = Pair(move.toRow, move.toCol)
-        }
-
         b.currentTurn = b.currentTurn.opponent()
         return b
+    }
+
+    /**
+     * Pieza que captura [move] en este tablero (null si no captura).
+     * Contempla la captura al paso, donde la casilla de destino está vacía.
+     */
+    fun capturedBy(move: Move): Piece? {
+        if (move.isEnPassant) {
+            val mover = this[move.fromRow, move.fromCol] ?: return null
+            return Piece(PieceType.PAWN, mover.color.opponent())
+        }
+        return if (move.isCastling) null else this[move.toRow, move.toCol]
     }
 }
 
