@@ -24,7 +24,6 @@ import com.marsan.chess.ui.main.AppPalette
 import com.marsan.chess.ui.main.AppPalettes
 import com.marsan.chess.util.PieceAssets
 import com.marsan.chess.util.PreferencesManager
-import com.marsan.chess.util.applySystemBarsPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -213,7 +212,7 @@ class GameReplayActivity : BaseActivity() {
             setBackgroundColor(palette.background)
         }
 
-        root.applySystemBarsPadding()   // edge-to-edge (Android 15)
+        applySystemBars(root, palette.background)   // edge-to-edge (Android 15)
 
         val toolbar = Toolbar(this).apply {
             title = getString(R.string.replay_title)

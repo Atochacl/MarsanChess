@@ -6,11 +6,12 @@ import kotlinx.coroutines.flow.Flow
 
 // ┌──────────────────────────────────────────────────────────────────┐
 // │ ESQUEMA (versión 3)                                              │
-// │ La base usa fallbackToDestructiveMigration: CUALQUIER cambio en  │
-// │ una @Entity (campos, tipos, tablas) sin una Migration explícita  │
-// │ BORRA todos los datos de los usuarios al actualizar la app.      │
-// │ Por eso arcade_progress y tutorial_progress se conservan aunque  │
-// │ hoy no se usen.                                                  │
+// │ Los datos de los usuarios (historial, grabaciones) no se borran: │
+// │ cada cambio en una @Entity sube `version`, agrega su Migration a │
+// │ MIGRATIONS y se sube a git el esquema nuevo de app/schemas/.     │
+// │ Sin Migration, Room CIERRA la app al abrir la base (a propósito: │
+// │ mejor un error visible que perder datos). arcade_progress y      │
+// │ tutorial_progress no se usan, pero se conservan.                 │
 // └──────────────────────────────────────────────────────────────────┘
 
 // ===================== ENTIDADES =====================
@@ -169,7 +170,7 @@ interface GameRecordDao {
         GameRecordEntity::class
     ],
     version = 3,
-    exportSchema = false
+    exportSchema = true   // esquema en app/schemas/ (para escribir y probar migraciones)
 )
 abstract class MarsanChessDatabase : RoomDatabase() {
     abstract fun playerDao(): PlayerDao
@@ -179,6 +180,18 @@ abstract class MarsanChessDatabase : RoomDatabase() {
     companion object {
         @Volatile private var INSTANCE: MarsanChessDatabase? = null
 
+        /**
+         * Migraciones desde la versión 3 (la primera publicada). Ejemplo
+         * para una futura versión 4:
+         *
+         *   val MIGRATION_3_4 = object : Migration(3, 4) {
+         *       override fun migrate(db: SupportSQLiteDatabase) {
+         *           db.execSQL("ALTER TABLE game_records ADD COLUMN notes TEXT")
+         *       }
+         *   }
+         */
+        private val MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf()
+
         fun getInstance(context: Context): MarsanChessDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -186,7 +199,9 @@ abstract class MarsanChessDatabase : RoomDatabase() {
                     MarsanChessDatabase::class.java,
                     "marsan_chess_db"
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = false)
+                    .addMigrations(*MIGRATIONS)
+                    // Solo las versiones de desarrollo (1 y 2) se recrean desde cero
+                    .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2)
                     .build()
                     .also { INSTANCE = it }
             }

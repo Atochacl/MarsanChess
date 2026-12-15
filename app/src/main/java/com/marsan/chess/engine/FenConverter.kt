@@ -101,7 +101,8 @@ object FenConverter {
         return b
     }
 
-    private fun pieceChar(piece: Piece): Char {
+    /** Letra FEN de la pieza (mayúscula = blancas). */
+    fun pieceChar(piece: Piece): Char {
         val c = when (piece.type) {
             PieceType.PAWN   -> 'p'
             PieceType.KNIGHT -> 'n'
