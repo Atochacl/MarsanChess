@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
@@ -16,6 +17,7 @@ import com.marsan.chess.data.repository.GameRepository
 import com.marsan.chess.ui.BaseActivity
 import com.marsan.chess.ui.replay.GameRecordingsActivity
 import com.marsan.chess.ui.main.AppPalettes
+import com.marsan.chess.util.applySystemBarsPadding
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -47,7 +49,7 @@ class StatsActivity : BaseActivity() {
 
         // Toolbar
         val toolbar = Toolbar(this).apply {
-            id = android.view.View.generateViewId()
+            id = View.generateViewId()
             title = getString(R.string.stats_title)
             setTitleTextColor(palette.textPrimary)
             setBackgroundColor(palette.background)
@@ -63,9 +65,9 @@ class StatsActivity : BaseActivity() {
         root.addView(toolbar)
 
         // Botón eliminar fijo al fondo
-        val btnClearId = android.view.View.generateViewId()
+        val btnClearId = View.generateViewId()
         if (playerName.isNotEmpty()) {
-            val btnClear = android.widget.Button(this).apply {
+            val btnClear = Button(this).apply {
                 id       = btnClearId
                 text     = getString(R.string.stats_delete_history)
                 textSize = 13f
@@ -101,14 +103,14 @@ class StatsActivity : BaseActivity() {
         }
 
         // Botón "Ver partidas grabadas" fijo arriba del botón eliminar
-        val btnRecordingsId = android.view.View.generateViewId()
-        val btnRecordings = android.widget.Button(this).apply {
+        val btnRecordingsId = View.generateViewId()
+        val btnRecordings = Button(this).apply {
             id = btnRecordingsId
             text = getString(R.string.stats_see_recordings)
             textSize = 13f
             setTextColor(palette.accent)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape        = android.graphics.drawable.GradientDrawable.RECTANGLE
+            background = GradientDrawable().apply {
+                shape        = GradientDrawable.RECTANGLE
                 cornerRadius = 12 * d
                 setColor(palette.buttonBg)
                 setStroke((1.5f * d).toInt(), palette.accent)
@@ -260,6 +262,7 @@ class StatsActivity : BaseActivity() {
         scroll.addView(container)
         root.addView(scroll)
         setContentView(root)
+        root.applySystemBarsPadding()
 
         if (playerName.isNotEmpty()) {
             lifecycleScope.launch {

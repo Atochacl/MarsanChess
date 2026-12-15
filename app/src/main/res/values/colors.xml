@@ -1,50 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Colores base del tema. Los colores de cada pantalla salen de AppPalettes (21 paletas). -->
 <resources>
-
-    <!-- ── FONDO GENERAL ── -->
     <color name="background_primary">#F5F5F5</color>
     <color name="background_card">#FFFFFF</color>
-
-    <!-- ── ACENTO Y TEXTO ── -->
     <color name="accent">#111111</color>
     <color name="text_primary">#111111</color>
     <color name="text_secondary">#555555</color>
     <color name="text_hint">#888888</color>
     <color name="border">#D0D0D0</color>
-
-    <!-- ── TABLERO ── -->
-    <color name="board_light">#FFFFFF</color>
-    <color name="board_dark">#111111</color>
-    <color name="board_selected">#E0E0E0</color>
-    <color name="board_hint">#CCCCCC</color>
-    <color name="board_check">#E04040</color>
-    <color name="board_last_move">#BBBBBB</color>
-
-    <!-- ── BOTONES ── -->
-    <color name="button_primary_bg">#111111</color>
-    <color name="button_primary_text">#FFFFFF</color>
-    <color name="button_secondary_border">#111111</color>
-    <color name="button_secondary_text">#111111</color>
-    <color name="button_disabled">#AAAAAA</color>
-
-    <!-- ── ESTADÍSTICAS ── -->
-    <color name="stat_win">#111111</color>
-    <color name="stat_loss">#888888</color>
-    <color name="stat_draw">#AAAAAA</color>
-
-    <!-- ── RANKING ── -->
-    <color name="rank_gold">#C8A400</color>
-    <color name="rank_silver">#888888</color>
-    <color name="rank_bronze">#8B5E3C</color>
-    <color name="rank_normal">#444444</color>
-
-    <!-- ── SISTEMA ── -->
     <color name="white">#FFFFFF</color>
-    <color name="black">#000000</color>
-    <color name="transparent">#00000000</color>
-    <color name="overlay">#80000000</color>
-
-    <!-- ── LAUNCHER ICON ── -->
     <color name="ic_launcher_background">#F5F5F5</color>
-
 </resources>

@@ -21,6 +21,7 @@ import com.marsan.chess.ui.prefs.PreferencesActivity
 import com.marsan.chess.ui.stats.StatsActivity
 import com.marsan.chess.util.PreferencesManager
 import com.marsan.chess.util.slideInFromBottom
+import kotlin.random.Random
 
 class MainActivity : BaseActivity() {
 
@@ -46,8 +47,7 @@ class MainActivity : BaseActivity() {
         val d = resources.displayMetrics.density
 
         binding.root.setBackgroundColor(palette.background)
-        // tvAppIcon es ahora un ImageView — no tiene setTextColor
-        // El logo PNG usa su propio color; si quieres teñirlo con la paleta:
+        // Logo (ImageView) teñido con el acento de la paleta
         binding.tvAppIcon.setColorFilter(palette.accent)
         binding.tvAppName.setTextColor(palette.textPrimary)
         binding.tvTagline.setTextColor(palette.textSecondary)
@@ -122,7 +122,6 @@ class MainActivity : BaseActivity() {
             .setPositiveButton(getString(R.string.name_play_button)) { _, _ ->
                 val name = editText.text.toString().trim()
                 prefs.playerName = if (name.isEmpty()) getString(R.string.default_player_name) else name
-                prefs.nameAsked  = true
             }.show()
     }
 
@@ -148,7 +147,7 @@ class MainActivity : BaseActivity() {
             getString(R.string.game_mode_two_players_sub), d
         ) {
             dlg.dismiss()
-            showDifficultyDialogTwoPlayers()
+            showTwoPlayersDialog()
         })
 
         // 3. Partida con tiempo (vs CPU)
@@ -334,10 +333,9 @@ class MainActivity : BaseActivity() {
     }
 
     // ── 4. MODO 2 JUGADORES ──────────────────────────────────────────
-    // Solo pide dificultad para dar la experiencia completa aunque no la use la CPU.
     // En modo 2 jugadores no hay CPU — ambos jugadores usan el mismo dispositivo.
 
-    private fun showDifficultyDialogTwoPlayers() {
+    private fun showTwoPlayersDialog() {
         val d = resources.displayMetrics.density
 
         // En 2 jugadores el color es aleatorio — se decide al iniciar la partida
@@ -386,7 +384,7 @@ class MainActivity : BaseActivity() {
         btnPlay.setOnClickListener {
             dlg.dismiss()
             // Color aleatorio — blancas o negras
-            val p1Color = if (kotlin.random.Random.nextBoolean()) PieceColor.WHITE else PieceColor.BLACK
+            val p1Color = if (Random.nextBoolean()) PieceColor.WHITE else PieceColor.BLACK
             GameActivity.startTwoPlayer(
                 context    = this,
                 paletteIdx = prefs.activePaletteIndex,

@@ -1,40 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <!-- ── ESPACIADO GENERAL ── -->
-    <dimen name="spacing_xs">4dp</dimen>
     <dimen name="spacing_sm">8dp</dimen>
     <dimen name="spacing_md">16dp</dimen>
     <dimen name="spacing_lg">24dp</dimen>
     <dimen name="spacing_xl">32dp</dimen>
-    <dimen name="spacing_xxl">48dp</dimen>
-
-    <!-- ── PANTALLAS ── -->
     <dimen name="screen_padding">20dp</dimen>
-
-    <!-- ── TARJETAS ── -->
-    <dimen name="card_corner_radius">12dp</dimen>
     <dimen name="card_padding">16dp</dimen>
-    <dimen name="card_stroke">0.5dp</dimen>
-
-    <!-- ── BOTONES ── -->
-    <dimen name="button_corner_radius">10dp</dimen>
-    <dimen name="button_height">50dp</dimen>
-    <dimen name="button_margin">8dp</dimen>
-
-    <!-- ── TABLERO ── -->
-    <dimen name="board_margin">12dp</dimen>
-    <dimen name="board_border">1.5dp</dimen>
-
-    <!-- ── TEXTO ── -->
-    <dimen name="text_title">24sp</dimen>
-    <dimen name="text_subtitle">16sp</dimen>
-    <dimen name="text_body">14sp</dimen>
-    <dimen name="text_caption">12sp</dimen>
-    <dimen name="text_small">11sp</dimen>
-
-    <!-- ── ELEVACIÓN ── -->
-    <dimen name="elevation_none">0dp</dimen>
-    <dimen name="elevation_card">2dp</dimen>
-
 </resources>

@@ -4,7 +4,16 @@ import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-// ===================== ENTIDADES EXISTENTES =====================
+// ┌──────────────────────────────────────────────────────────────────┐
+// │ ESQUEMA (versión 3)                                              │
+// │ La base usa fallbackToDestructiveMigration: CUALQUIER cambio en  │
+// │ una @Entity (campos, tipos, tablas) sin una Migration explícita  │
+// │ BORRA todos los datos de los usuarios al actualizar la app.      │
+// │ Por eso arcade_progress y tutorial_progress se conservan aunque  │
+// │ hoy no se usen.                                                  │
+// └──────────────────────────────────────────────────────────────────┘
+
+// ===================== ENTIDADES =====================
 
 @Entity(tableName = "players")
 data class PlayerEntity(
@@ -32,6 +41,7 @@ data class GameHistoryEntity(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+/** Sin uso por ahora (modo Arcade futuro). Se mantiene por el esquema. */
 @Entity(tableName = "arcade_progress")
 data class ArcadeProgressEntity(
     @PrimaryKey val rivalId: Int,
@@ -41,6 +51,7 @@ data class ArcadeProgressEntity(
     val lastAttempt: Long? = null
 )
 
+/** Sin uso por ahora (tutorial futuro). Se mantiene por el esquema. */
 @Entity(tableName = "tutorial_progress")
 data class TutorialProgressEntity(
     @PrimaryKey val lessonId: Int,
@@ -48,20 +59,13 @@ data class TutorialProgressEntity(
     val completedAt: Long? = null
 )
 
-// ===================== NUEVA ENTIDAD: GRABACIÓN DE PARTIDAS =====================
-
 /**
- * Guarda una partida completa con todos sus movimientos en notación UCI.
+ * Una partida grabada completa.
  *
- * movesJson: lista de movimientos serializada como JSON array de strings UCI
- *   e.g. ["e2e4","e7e5","g1f3","b8c6"]
- *
- * boardStateJson: FEN inicial (siempre posición estándar, pero guardado
- *   por extensibilidad para variantes futuras)
- *
- * mode: "NORMAL" | "TIMED" | "TWO_PLAYER"
- * result: "WIN" | "LOSS" | "DRAW" | "RESIGN" | "ONGOING"
- * playerColor: "WHITE" | "BLACK"
+ * movesJson: JSON array de jugadas UCI, p. ej. ["e2e4","e7e5","g1f3"]
+ * mode:        "NORMAL" | "TIMED" | "TWO_PLAYER"
+ * result:      GameResult.name ("WIN" | "LOSS" | "DRAW" | "RESIGN" | "ONGOING")
+ * playerColor: "WHITE" | "BLACK" (en 2 jugadores, el color del Jugador 1)
  */
 @Entity(tableName = "game_records")
 data class GameRecordEntity(
@@ -73,21 +77,21 @@ data class GameRecordEntity(
     val difficulty: Int = 3,
     val result: String = "ONGOING",
     val playerColor: String = "WHITE",
-    val movesJson: String = "[]",          // JSON array de strings UCI
+    val movesJson: String = "[]",
     val totalMoves: Int = 0,
     val durationSeconds: Long = 0L,
     val paletteIdx: Int = 0
 )
 
-// ===================== DAOs EXISTENTES =====================
+// ===================== DAOs =====================
 
 @Dao
 interface PlayerDao {
-    @Query("SELECT * FROM players ORDER BY totalPoints DESC LIMIT 5")
-    fun getTopPlayers(): Flow<List<PlayerEntity>>
-
     @Query("SELECT * FROM players WHERE name = :name LIMIT 1")
     suspend fun getPlayer(name: String): PlayerEntity?
+
+    @Query("SELECT * FROM players WHERE name = :name LIMIT 1")
+    fun observePlayer(name: String): Flow<PlayerEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdate(player: PlayerEntity)
@@ -113,9 +117,6 @@ interface PlayerDao {
         timestamp: Long = System.currentTimeMillis()
     )
 
-    @Query("SELECT * FROM players WHERE name = :name LIMIT 1")
-    fun observePlayer(name: String): Flow<PlayerEntity?>
-
     @Query("""
         UPDATE players SET
         totalPoints   = 0,
@@ -134,87 +135,27 @@ interface GameHistoryDao {
     @Insert
     suspend fun insert(game: GameHistoryEntity)
 
-    @Query("SELECT * FROM game_history WHERE playerName = :name ORDER BY timestamp DESC")
-    fun getHistoryForPlayer(name: String): Flow<List<GameHistoryEntity>>
-
-    @Query("SELECT COUNT(*) FROM game_history WHERE playerName = :name")
-    suspend fun getGamesCount(name: String): Int
-
     @Query("DELETE FROM game_history WHERE playerName = :name")
     suspend fun deleteHistoryForPlayer(name: String)
 }
 
 @Dao
-interface ArcadeProgressDao {
-    @Query("SELECT * FROM arcade_progress ORDER BY rivalId ASC")
-    fun getAllProgress(): Flow<List<ArcadeProgressEntity>>
-
-    @Query("SELECT * FROM arcade_progress WHERE rivalId = :rivalId")
-    suspend fun getProgress(rivalId: Int): ArcadeProgressEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveProgress(progress: ArcadeProgressEntity)
-
-    @Query("UPDATE arcade_progress SET isBeaten = 1 WHERE rivalId = :rivalId")
-    suspend fun markAsBeaten(rivalId: Int)
-
-    @Query("UPDATE arcade_progress SET isUnlocked = 1 WHERE rivalId = :rivalId")
-    suspend fun unlockRival(rivalId: Int)
-
-    @Query("UPDATE arcade_progress SET attempts = attempts + 1 WHERE rivalId = :rivalId")
-    suspend fun incrementAttempts(rivalId: Int)
-}
-
-@Dao
-interface TutorialProgressDao {
-    @Query("SELECT * FROM tutorial_progress ORDER BY lessonId ASC")
-    fun getAllProgress(): Flow<List<TutorialProgressEntity>>
-
-    @Query("SELECT * FROM tutorial_progress WHERE lessonId = :lessonId")
-    suspend fun getProgress(lessonId: Int): TutorialProgressEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveProgress(progress: TutorialProgressEntity)
-
-    @Query("SELECT COUNT(*) FROM tutorial_progress WHERE isCompleted = 1")
-    suspend fun completedLessonsCount(): Int
-}
-
-// ===================== NUEVO DAO: GRABACIONES =====================
-
-@Dao
 interface GameRecordDao {
-    /** Inserta un nuevo registro y devuelve su ID generado */
     @Insert
     suspend fun insert(record: GameRecordEntity): Long
 
-    /** Actualiza un registro existente (para añadir movimientos progresivamente) */
-    @Update
-    suspend fun update(record: GameRecordEntity)
-
-    /** Obtiene todas las partidas ordenadas por fecha desc */
+    /** Todas las partidas, de la más reciente a la más antigua */
     @Query("SELECT * FROM game_records ORDER BY startTimestamp DESC")
     fun getAll(): Flow<List<GameRecordEntity>>
 
-    /** Obtiene una partida por ID */
     @Query("SELECT * FROM game_records WHERE id = :id")
     suspend fun getById(id: Int): GameRecordEntity?
 
-    /** Elimina todas las grabaciones */
     @Query("DELETE FROM game_records")
     suspend fun deleteAll()
 
-    /** Elimina una grabación específica por objeto */
-    @Delete
-    suspend fun delete(record: GameRecordEntity)
-
-    /** Elimina una grabación por ID */
-    @Query("DELETE FROM game_records WHERE id = :id")
-    suspend fun deleteById(id: Int)
-
-    /** Cuenta total de grabaciones */
-    @Query("SELECT COUNT(*) FROM game_records")
-    suspend fun count(): Int
+    @Query("DELETE FROM game_records WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Int>)
 }
 
 // ===================== BASE DE DATOS =====================
@@ -225,32 +166,29 @@ interface GameRecordDao {
         GameHistoryEntity::class,
         ArcadeProgressEntity::class,
         TutorialProgressEntity::class,
-        GameRecordEntity::class        // ← nueva entidad
+        GameRecordEntity::class
     ],
-    version = 3,                       // ← bump de versión
+    version = 3,
     exportSchema = false
 )
 abstract class MarsanChessDatabase : RoomDatabase() {
     abstract fun playerDao(): PlayerDao
     abstract fun gameHistoryDao(): GameHistoryDao
-    abstract fun arcadeProgressDao(): ArcadeProgressDao
-    abstract fun tutorialProgressDao(): TutorialProgressDao
-    abstract fun gameRecordDao(): GameRecordDao   // ← nuevo DAO
+    abstract fun gameRecordDao(): GameRecordDao
 
     companion object {
         @Volatile private var INSTANCE: MarsanChessDatabase? = null
 
-        fun getInstance(context: Context): MarsanChessDatabase {
-            return INSTANCE ?: synchronized(this) {
-                Room.databaseBuilder(
+        fun getInstance(context: Context): MarsanChessDatabase =
+            INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     MarsanChessDatabase::class.java,
                     "marsan_chess_db"
                 )
-                .fallbackToDestructiveMigration()
-                .build()
-                .also { INSTANCE = it }
+                    .fallbackToDestructiveMigration(dropAllTables = false)
+                    .build()
+                    .also { INSTANCE = it }
             }
-        }
     }
 }

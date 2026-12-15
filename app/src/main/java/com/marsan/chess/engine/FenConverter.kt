@@ -65,6 +65,42 @@ object FenConverter {
         return sb.toString()
     }
 
+    /**
+     * Construye un tablero a partir de un FEN. Los contadores de jugadas
+     * (campos 5 y 6) se ignoran porque Board no los guarda.
+     */
+    fun fromFen(fen: String): Board {
+        val parts = fen.trim().split(Regex("\\s+"))
+        val b = Board()
+        parts[0].split('/').forEachIndexed { row, rank ->
+            var col = 0
+            for (ch in rank) {
+                if (ch.isDigit()) { col += ch.digitToInt(); continue }
+                val color = if (ch.isUpperCase()) PieceColor.WHITE else PieceColor.BLACK
+                val type = when (ch.lowercaseChar()) {
+                    'p' -> PieceType.PAWN;   'n' -> PieceType.KNIGHT
+                    'b' -> PieceType.BISHOP; 'r' -> PieceType.ROOK
+                    'q' -> PieceType.QUEEN;  else -> PieceType.KING
+                }
+                b[row, col] = Piece(type, color)
+                if (type == PieceType.KING) {
+                    if (color == PieceColor.WHITE) b.whiteKingPos = row to col
+                    else b.blackKingPos = row to col
+                }
+                col++
+            }
+        }
+        b.currentTurn = if (parts.getOrNull(1) == "b") PieceColor.BLACK else PieceColor.WHITE
+        val castling = parts.getOrNull(2) ?: "-"
+        b.whiteKingsideCastle  = 'K' in castling
+        b.whiteQueensideCastle = 'Q' in castling
+        b.blackKingsideCastle  = 'k' in castling
+        b.blackQueensideCastle = 'q' in castling
+        b.enPassantTarget = parts.getOrNull(3)?.takeIf { it.length == 2 }
+            ?.let { (8 - it[1].digitToInt()) to (it[0] - 'a') }
+        return b
+    }
+
     private fun pieceChar(piece: Piece): Char {
         val c = when (piece.type) {
             PieceType.PAWN   -> 'p'

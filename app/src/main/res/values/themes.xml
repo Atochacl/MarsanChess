@@ -2,6 +2,7 @@
 <resources>
 
     <!-- ── TEMA PRINCIPAL ── -->
+    <!-- Marsan Chess no tiene modo oscuro: values-night/themes.xml repite este tema claro. -->
     <style name="Theme.MarsanChess" parent="Theme.MaterialComponents.Light.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
         <item name="colorPrimaryVariant">@color/text_secondary</item>
@@ -32,51 +33,13 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <!-- ── BOTÓN PRIMARIO ── -->
-    <style name="Widget.MarsanChess.Button.Primary" parent="Widget.MaterialComponents.Button">
-        <item name="backgroundTint">@color/button_primary_bg</item>
-        <item name="android:textColor">@color/button_primary_text</item>
-        <item name="android:textSize">14sp</item>
-        <item name="android:letterSpacing">0.02</item>
-        <item name="cornerRadius">10dp</item>
-        <item name="android:paddingTop">12dp</item>
-        <item name="android:paddingBottom">12dp</item>
-        <item name="elevation">0dp</item>
-        <item name="android:stateListAnimator">@null</item>
-    </style>
-
-    <!-- ── BOTÓN SECUNDARIO ── -->
-    <style name="Widget.MarsanChess.Button.Secondary" parent="Widget.MaterialComponents.Button.OutlinedButton">
-        <item name="strokeColor">@color/button_secondary_border</item>
-        <item name="strokeWidth">1.5dp</item>
-        <item name="android:textColor">@color/button_secondary_text</item>
-        <item name="android:textSize">14sp</item>
-        <item name="cornerRadius">10dp</item>
-        <item name="android:paddingTop">12dp</item>
-        <item name="android:paddingBottom">12dp</item>
-        <item name="elevation">0dp</item>
-        <item name="android:stateListAnimator">@null</item>
-    </style>
-
-    <!-- ── TARJETA ── -->
+    <!-- ── TARJETA (preferencias) ── -->
     <style name="Widget.MarsanChess.Card" parent="Widget.MaterialComponents.CardView">
         <item name="cardBackgroundColor">@color/background_card</item>
         <item name="cardElevation">0dp</item>
         <item name="strokeColor">@color/border</item>
         <item name="strokeWidth">0.5dp</item>
         <item name="cardCornerRadius">12dp</item>
-    </style>
-
-    <!-- ── CAMPO DE TEXTO ── -->
-    <style name="Widget.MarsanChess.TextInput" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
-        <item name="boxStrokeColor">@color/accent</item>
-        <item name="boxBackgroundColor">@color/background_card</item>
-        <item name="hintTextColor">@color/text_hint</item>
-        <item name="android:textColorHint">@color/text_hint</item>
-        <item name="boxCornerRadiusTopStart">10dp</item>
-        <item name="boxCornerRadiusTopEnd">10dp</item>
-        <item name="boxCornerRadiusBottomStart">10dp</item>
-        <item name="boxCornerRadiusBottomEnd">10dp</item>
     </style>
 
 </resources>

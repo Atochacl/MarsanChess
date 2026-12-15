@@ -23,4 +23,5 @@ keystore.properties
 
 # SO
 .DS_Store
-Thumbs.db
+Thumbs.db.kotlin/
+*.bak

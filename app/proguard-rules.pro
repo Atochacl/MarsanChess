@@ -1,22 +1,14 @@
-# Marsan Chess — ProGuard Rules
+# Marsan Chess — ProGuard / R8
 
-# Mantener modelos de datos (Room)
+# Modelos de datos (Room) y motor: se conservan completos.
+# Los enums se guardan por NOMBRE en la base de datos (GameResult, GameMode...),
+# así que no deben ofuscarse.
 -keep class com.marsan.chess.data.** { *; }
 -keep class com.marsan.chess.engine.** { *; }
-
-# Room
--keep class * extends androidx.room.RoomDatabase
--keep @androidx.room.Entity class *
--keepclassmembers @androidx.room.Entity class * { *; }
 
 # Kotlin Coroutines
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
-
-# Navigation Component
--keepnames class * implements android.os.Parcelable {
-    public static final ** CREATOR;
-}
 
 # General
 -keepattributes Signature

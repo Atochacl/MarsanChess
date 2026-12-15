@@ -396,7 +396,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Toca la tarjeta para activar o desactivar la grabación"
+                android:text="@string/prefs_recording_hint"
                 android:textSize="12sp"
                 android:textColor="@color/text_hint"
                 android:layout_marginTop="6dp"/>

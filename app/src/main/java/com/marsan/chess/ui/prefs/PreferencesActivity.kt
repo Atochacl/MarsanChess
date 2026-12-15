@@ -2,8 +2,9 @@ package com.marsan.chess.ui.prefs
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Color
 import android.os.Bundle
+import android.text.InputFilter
 import android.text.InputType
 import android.view.View
 import android.widget.*
@@ -11,19 +12,28 @@ import androidx.appcompat.app.AlertDialog
 import com.marsan.chess.R
 import com.marsan.chess.data.model.PlayerPieceColor
 import com.marsan.chess.databinding.ActivityPrefsBinding
+import com.marsan.chess.engine.Piece
+import com.marsan.chess.engine.PieceColor
+import com.marsan.chess.engine.PieceType
 import com.marsan.chess.ui.BaseActivity
 import com.marsan.chess.ui.main.AppLanguages
+import com.marsan.chess.ui.main.AppPalette
 import com.marsan.chess.ui.main.AppPalettes
 import com.marsan.chess.ui.main.LanguageSelectActivity
+import com.marsan.chess.util.PieceAssets
 import com.marsan.chess.util.PreferencesManager
+import com.marsan.chess.util.applySystemBarsPadding
 
 class PreferencesActivity : BaseActivity() {
 
     private lateinit var binding: ActivityPrefsBinding
     private lateinit var prefs: PreferencesManager
+    private lateinit var palette: AppPalette
 
     companion object {
         private const val EXTRA_PALETTE_IDX = "palette_idx"
+        private const val ICON_DP = 34
+
         fun start(context: Context, paletteIdx: Int = 0) {
             context.startActivity(Intent(context, PreferencesActivity::class.java).apply {
                 putExtra(EXTRA_PALETTE_IDX, paletteIdx)
@@ -35,12 +45,9 @@ class PreferencesActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPrefsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        prefs = PreferencesManager.getInstance(this)
-
-        val paletteIdx = intent.getIntExtra(EXTRA_PALETTE_IDX, 0)
-            .coerceIn(0, AppPalettes.all.size - 1)
-        val palette    = AppPalettes.all[paletteIdx]
-        val d          = resources.displayMetrics.density
+        binding.rootPrefs.applySystemBarsPadding()
+        prefs   = PreferencesManager.getInstance(this)
+        palette = AppPalettes.all[intent.getIntExtra(EXTRA_PALETTE_IDX, 0).coerceIn(0, AppPalettes.all.size - 1)]
 
         binding.rootPrefs.setBackgroundColor(palette.background)
         setSupportActionBar(binding.toolbar)
@@ -62,239 +69,50 @@ class PreferencesActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        updateLanguageUI()
+        updateLanguageUI()   // al volver del selector de idioma
     }
 
     private fun setupUI() {
         updateNameUI()
         updateColorUI()
         updateStyleUI()
-        updateLanguageUI()
+        updateRecordingUI()
 
-        setupRecordingToggle()
         binding.cardName.setOnClickListener       { showChangeNameDialog() }
-        binding.btnColorWhite.setOnClickListener  { prefs.playerPieceColor = PlayerPieceColor.WHITE;  updateColorUI() }
-        binding.btnColorBlack.setOnClickListener  { prefs.playerPieceColor = PlayerPieceColor.BLACK;  updateColorUI() }
-        binding.btnColorRandom.setOnClickListener { prefs.playerPieceColor = PlayerPieceColor.RANDOM; updateColorUI() }
-        binding.btnStyle1.setOnClickListener      { prefs.pieceStyle = 1; updateStyleUI(); updateColorUI() }
-        binding.btnStyle2.setOnClickListener      { prefs.pieceStyle = 2; updateStyleUI(); updateColorUI() }
-        binding.btnStyle3.setOnClickListener      { prefs.pieceStyle = 3; updateStyleUI(); updateColorUI() }
-        binding.cardLanguage.setOnClickListener   {
-            startActivity(Intent(this, LanguageSelectActivity::class.java).apply {
-                putExtra(LanguageSelectActivity.EXTRA_FROM_PREFS, true)
-            })
+        binding.btnColorWhite.setOnClickListener  { setPieceColor(PlayerPieceColor.WHITE) }
+        binding.btnColorBlack.setOnClickListener  { setPieceColor(PlayerPieceColor.BLACK) }
+        binding.btnColorRandom.setOnClickListener { setPieceColor(PlayerPieceColor.RANDOM) }
+        binding.btnStyle1.setOnClickListener      { setPieceStyle(PieceAssets.STYLE_CLASSIC) }
+        binding.btnStyle2.setOnClickListener      { setPieceStyle(PieceAssets.STYLE_UNICODE) }
+        binding.btnStyle3.setOnClickListener      { setPieceStyle(PieceAssets.STYLE_LICHESS) }
+        binding.cardRecording.setOnClickListener {
+            prefs.recordingEnabled = !prefs.recordingEnabled
+            updateRecordingUI()
         }
+        binding.cardLanguage.setOnClickListener {
+            startActivity(Intent(this, LanguageSelectActivity::class.java))
+        }
+    }
+
+    private fun setPieceColor(color: PlayerPieceColor) { prefs.playerPieceColor = color; updateColorUI() }
+
+    // Los iconos de los botones de color dependen del estilo de pieza
+    private fun setPieceStyle(style: Int) { prefs.pieceStyle = style; updateStyleUI(); updateColorUI() }
+
+    private fun optionBg(selected: Boolean) =
+        if (selected) R.drawable.bg_color_option_selected else R.drawable.bg_color_option
+
+    private fun tick(view: View, selected: Boolean) {
+        view.visibility = if (selected) View.VISIBLE else View.INVISIBLE
     }
 
     // ── NOMBRE ────────────────────────────────────────────────────────
 
     private fun updateNameUI() {
         val name = prefs.playerName
-        binding.tvCurrentName.text = if (name.isEmpty()) getString(R.string.prefs_name_no_name) else name
+        binding.tvCurrentName.text = name.ifEmpty { getString(R.string.prefs_name_no_name) }
         binding.tvNameSub.text     = getString(R.string.prefs_name_tap)
     }
-
-    // ── COLOR DE PIEZAS ───────────────────────────────────────────────
-    // Los iconos de cada botón muestran el tipo de pieza actualmente seleccionado
-
-    private fun updateColorUI() {
-        val selected = prefs.playerPieceColor
-        val style    = prefs.pieceStyle
-
-        // Actualizar ticks
-        binding.tvWhiteTick.visibility  = if (selected == PlayerPieceColor.WHITE)  View.VISIBLE else View.INVISIBLE
-        binding.tvBlackTick.visibility  = if (selected == PlayerPieceColor.BLACK)  View.VISIBLE else View.INVISIBLE
-        binding.tvRandomTick.visibility = if (selected == PlayerPieceColor.RANDOM) View.VISIBLE else View.INVISIBLE
-
-        // Bordes seleccionados
-        binding.btnColorWhite.setBackgroundResource(
-            if (selected == PlayerPieceColor.WHITE)  R.drawable.bg_color_option_selected else R.drawable.bg_color_option)
-        binding.btnColorBlack.setBackgroundResource(
-            if (selected == PlayerPieceColor.BLACK)  R.drawable.bg_color_option_selected else R.drawable.bg_color_option)
-        binding.btnColorRandom.setBackgroundResource(
-            if (selected == PlayerPieceColor.RANDOM) R.drawable.bg_color_option_selected else R.drawable.bg_color_option)
-
-        // Labels de los botones de color
-        binding.tvWhiteLabel.text  = getString(R.string.prefs_color_white)
-        binding.tvBlackLabel.text  = getString(R.string.prefs_color_black)
-        binding.tvRandomLabel.text = getString(R.string.prefs_color_random)
-
-        // Iconos según el tipo de pieza seleccionado
-        buildColorIcons(binding.containerWhiteIcons, isWhite = true,  style = style)
-        buildColorIcons(binding.containerBlackIcons, isWhite = false, style = style)
-        buildRandomIcons(binding.containerRandomIcons, style = style)
-
-        binding.tvColorDesc.text = when (selected) {
-            PlayerPieceColor.WHITE  -> getString(R.string.prefs_color_white_desc)
-            PlayerPieceColor.BLACK  -> getString(R.string.prefs_color_black_desc)
-            PlayerPieceColor.RANDOM -> getString(R.string.prefs_color_random_desc)
-        }
-    }
-
-    /**
-     * Rellena el contenedor de iconos del botón de color.
-     * Según el estilo: PNG (tipo 1 o 3) o texto Unicode (tipo 2).
-     */
-    private fun buildColorIcons(container: LinearLayout, isWhite: Boolean, style: Int) {
-        container.removeAllViews()
-        val colorPrefix = if (isWhite) "w" else "b"
-        val d = resources.displayMetrics.density
-        val iconSizePx = (34 * d).toInt()
-
-        when (style) {
-            2 -> {
-                // Unicode: caballo y torre en el color correspondiente
-                val tv = TextView(this).apply {
-                    text      = if (isWhite) "♘♖" else "♞♜"
-                    textSize  = 30f
-                    setTextColor(if (isWhite) 0xFF555555.toInt() else 0xFF111111.toInt())
-                }
-                container.addView(tv)
-            }
-            else -> {
-                // PNG: tipo 1 → piece_w_knight, tipo 3 → piece3_w_knight
-                val prefix = if (style == 3) "piece3" else "piece"
-                for (pieceType in listOf("knight", "rook")) {
-                    val resName = "${prefix}_${colorPrefix}_$pieceType"
-                    val resId   = resources.getIdentifier(resName, "drawable", packageName)
-                    if (resId != 0) {
-                        val iv = ImageView(this).apply {
-                            setImageResource(resId)
-                            layoutParams = LinearLayout.LayoutParams(iconSizePx, iconSizePx).apply {
-                                if (pieceType == "rook") marginStart = (4 * d).toInt()
-                            }
-                            scaleType = ImageView.ScaleType.FIT_CENTER
-                        }
-                        container.addView(iv)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun buildRandomIcons(container: LinearLayout, style: Int) {
-        container.removeAllViews()
-        val d = resources.displayMetrics.density
-        val iconSizePx = (34 * d).toInt()
-
-        when (style) {
-            2 -> {
-                val tv = TextView(this).apply {
-                    text     = "♙♟"
-                    textSize = 30f
-                    setTextColor(0xFF333333.toInt())
-                }
-                container.addView(tv)
-            }
-            else -> {
-                val prefix = if (style == 3) "piece3" else "piece"
-                for ((colorPrefix, marginStart) in listOf("w" to 0, "b" to 4)) {
-                    val resName = "${prefix}_${colorPrefix}_pawn"
-                    val resId   = resources.getIdentifier(resName, "drawable", packageName)
-                    if (resId != 0) {
-                        val iv = ImageView(this).apply {
-                            setImageResource(resId)
-                            layoutParams = LinearLayout.LayoutParams(iconSizePx, iconSizePx).apply {
-                                if (marginStart > 0) this.marginStart = (marginStart * d).toInt()
-                            }
-                            scaleType = ImageView.ScaleType.FIT_CENTER
-                        }
-                        container.addView(iv)
-                    }
-                }
-            }
-        }
-    }
-
-    // ── TIPO DE PIEZAS ────────────────────────────────────────────────
-
-    private fun updateStyleUI() {
-        val style  = prefs.pieceStyle
-        val d      = resources.displayMetrics.density
-        val iconSizePx = (30 * d).toInt()
-
-        // Ticks
-        binding.tvStyle1Tick.visibility = if (style == 1) View.VISIBLE else View.INVISIBLE
-        binding.tvStyle2Tick.visibility = if (style == 2) View.VISIBLE else View.INVISIBLE
-        binding.tvStyle3Tick.visibility = if (style == 3) View.VISIBLE else View.INVISIBLE
-
-        // Bordes
-        binding.btnStyle1.setBackgroundResource(
-            if (style == 1) R.drawable.bg_color_option_selected else R.drawable.bg_color_option)
-        binding.btnStyle2.setBackgroundResource(
-            if (style == 2) R.drawable.bg_color_option_selected else R.drawable.bg_color_option)
-        binding.btnStyle3.setBackgroundResource(
-            if (style == 3) R.drawable.bg_color_option_selected else R.drawable.bg_color_option)
-
-        // Preview del estilo 1 (PNG pixel art): muestra un rey y un caballo blancos
-        buildStylePreview(binding.containerStyle1Icons, prefix = "piece",  iconSizePx = iconSizePx)
-        // Preview del estilo 3 (PNG personalizado)
-        buildStylePreview(binding.containerStyle3Icons, prefix = "piece3", iconSizePx = iconSizePx)
-
-        // Descripción
-        binding.tvStyleDesc.text = when (style) {
-            1 -> getString(R.string.prefs_piece_style_1_desc)
-            2 -> getString(R.string.prefs_piece_style_2_desc)
-            3 -> getString(R.string.prefs_piece_style_3_desc)
-            else -> ""
-        }
-    }
-
-    private fun buildStylePreview(container: LinearLayout, prefix: String, iconSizePx: Int) {
-        container.removeAllViews()
-        val d = resources.displayMetrics.density
-        for (piece in listOf("w_king", "b_knight")) {
-            val resName = "${prefix}_$piece"
-            val resId   = resources.getIdentifier(resName, "drawable", packageName)
-            if (resId != 0) {
-                val iv = ImageView(this).apply {
-                    setImageResource(resId)
-                    layoutParams = LinearLayout.LayoutParams(iconSizePx, iconSizePx).apply {
-                        if (piece.startsWith("b")) marginStart = (4 * d).toInt()
-                    }
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                }
-                container.addView(iv)
-            }
-        }
-    }
-
-    // ── IDIOMA ────────────────────────────────────────────────────────
-
-    private fun updateLanguageUI() {
-        val lang = AppLanguages.fromCode(prefs.selectedLanguage.ifEmpty { "es" })
-        binding.tvCurrentLanguage.text = "${lang.flagEmoji}  ${lang.nameInLanguage}"
-    }
-
-    // ── GRABACIÓN ─────────────────────────────────────────────────────
-
-    private fun setupRecordingToggle() {
-        // El toggle está en el XML de preferencias como cardRecording
-        // Si no existe en el binding, lo creamos programáticamente
-        // Como el layout de prefs no tiene este card aún, lo añadimos
-        // directamente en el ScrollView vía código
-        // (ver activity_prefs.xml — la sección de grabación se añade vía código aquí)
-        updateRecordingUI()
-        binding.cardRecording?.setOnClickListener {
-            prefs.recordingEnabled = !prefs.recordingEnabled
-            updateRecordingUI()
-        }
-    }
-
-    private fun updateRecordingUI() {
-        val enabled = prefs.recordingEnabled
-        binding.tvRecordingStatus?.text = if (enabled)
-            getString(R.string.prefs_recording_on)
-        else getString(R.string.prefs_recording_off)
-        binding.tvRecordingStatus?.setTextColor(
-            if (enabled) com.marsan.chess.ui.main.AppPalettes.all[
-                intent.getIntExtra("palette_idx", 0).coerceIn(0, com.marsan.chess.ui.main.AppPalettes.all.size - 1)
-            ].accent
-            else android.graphics.Color.parseColor("#888888")
-        )
-    }
-
-    // ── CAMBIAR NOMBRE ────────────────────────────────────────────────
 
     private fun showChangeNameDialog() {
         val editText = EditText(this).apply {
@@ -302,7 +120,7 @@ class PreferencesActivity : BaseActivity() {
             hint      = getString(R.string.name_hint)
             setText(prefs.playerName); setSelection(text.length)
             maxLines  = 1
-            filters   = arrayOf(android.text.InputFilter.LengthFilter(15))
+            filters   = arrayOf(InputFilter.LengthFilter(15))
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -318,5 +136,104 @@ class PreferencesActivity : BaseActivity() {
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .show()
+    }
+
+    // ── COLOR DE PIEZAS ───────────────────────────────────────────────
+
+    private fun updateColorUI() {
+        val selected = prefs.playerPieceColor
+        val style    = prefs.pieceStyle
+
+        tick(binding.tvWhiteTick,  selected == PlayerPieceColor.WHITE)
+        tick(binding.tvBlackTick,  selected == PlayerPieceColor.BLACK)
+        tick(binding.tvRandomTick, selected == PlayerPieceColor.RANDOM)
+        binding.btnColorWhite.setBackgroundResource(optionBg(selected == PlayerPieceColor.WHITE))
+        binding.btnColorBlack.setBackgroundResource(optionBg(selected == PlayerPieceColor.BLACK))
+        binding.btnColorRandom.setBackgroundResource(optionBg(selected == PlayerPieceColor.RANDOM))
+
+        binding.tvWhiteLabel.text  = getString(R.string.prefs_color_white)
+        binding.tvBlackLabel.text  = getString(R.string.prefs_color_black)
+        binding.tvRandomLabel.text = getString(R.string.prefs_color_random)
+
+        // Blancas/negras: caballo y torre; al azar: peón blanco y negro
+        fillIcons(binding.containerWhiteIcons, style, listOf(
+            Piece(PieceType.KNIGHT, PieceColor.WHITE), Piece(PieceType.ROOK, PieceColor.WHITE)), 0xFF555555.toInt())
+        fillIcons(binding.containerBlackIcons, style, listOf(
+            Piece(PieceType.KNIGHT, PieceColor.BLACK), Piece(PieceType.ROOK, PieceColor.BLACK)), 0xFF111111.toInt())
+        fillIcons(binding.containerRandomIcons, style, listOf(
+            Piece(PieceType.PAWN, PieceColor.WHITE), Piece(PieceType.PAWN, PieceColor.BLACK)), 0xFF333333.toInt())
+
+        binding.tvColorDesc.text = getString(when (selected) {
+            PlayerPieceColor.WHITE  -> R.string.prefs_color_white_desc
+            PlayerPieceColor.BLACK  -> R.string.prefs_color_black_desc
+            PlayerPieceColor.RANDOM -> R.string.prefs_color_random_desc
+        })
+    }
+
+    /**
+     * Rellena un contenedor con las piezas dadas en el estilo indicado:
+     * imágenes, o una línea de texto Unicode si el estilo es Unicode.
+     */
+    private fun fillIcons(container: LinearLayout, style: Int, pieces: List<Piece>,
+                          unicodeColor: Int, sizeDp: Int = ICON_DP) {
+        container.removeAllViews()
+        val d = resources.displayMetrics.density
+        if (style == PieceAssets.STYLE_UNICODE) {
+            container.addView(TextView(this).apply {
+                text = pieces.joinToString("") { it.symbol }
+                textSize = 30f
+                setTextColor(unicodeColor)
+            })
+            return
+        }
+        pieces.forEachIndexed { i, p ->
+            val res = PieceAssets.drawableFor(p.type, p.color, style) ?: return@forEachIndexed
+            container.addView(ImageView(this).apply {
+                setImageResource(res)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, LinearLayout.LayoutParams((sizeDp * d).toInt(), (sizeDp * d).toInt()).apply {
+                if (i > 0) marginStart = (4 * d).toInt()
+            })
+        }
+    }
+
+    // ── TIPO DE PIEZAS ────────────────────────────────────────────────
+
+    private fun updateStyleUI() {
+        val style = prefs.pieceStyle
+        tick(binding.tvStyle1Tick, style == PieceAssets.STYLE_CLASSIC)
+        tick(binding.tvStyle2Tick, style == PieceAssets.STYLE_UNICODE)
+        tick(binding.tvStyle3Tick, style == PieceAssets.STYLE_LICHESS)
+        binding.btnStyle1.setBackgroundResource(optionBg(style == PieceAssets.STYLE_CLASSIC))
+        binding.btnStyle2.setBackgroundResource(optionBg(style == PieceAssets.STYLE_UNICODE))
+        binding.btnStyle3.setBackgroundResource(optionBg(style == PieceAssets.STYLE_LICHESS))
+
+        // Vista previa de cada estilo: rey blanco y caballo negro
+        val preview = listOf(Piece(PieceType.KING, PieceColor.WHITE), Piece(PieceType.KNIGHT, PieceColor.BLACK))
+        fillIcons(binding.containerStyle1Icons, PieceAssets.STYLE_CLASSIC, preview, 0, sizeDp = 30)
+        fillIcons(binding.containerStyle3Icons, PieceAssets.STYLE_LICHESS, preview, 0, sizeDp = 30)
+
+        binding.tvStyleDesc.text = when (style) {
+            PieceAssets.STYLE_CLASSIC -> getString(R.string.prefs_piece_style_1_desc)
+            PieceAssets.STYLE_UNICODE -> getString(R.string.prefs_piece_style_2_desc)
+            PieceAssets.STYLE_LICHESS -> getString(R.string.prefs_piece_style_3_desc)
+            else -> ""
+        }
+    }
+
+    // ── IDIOMA ────────────────────────────────────────────────────────
+
+    private fun updateLanguageUI() {
+        val lang = AppLanguages.fromCode(prefs.selectedLanguage)
+        binding.tvCurrentLanguage.text = "${lang.flagEmoji}  ${lang.nameInLanguage}"
+    }
+
+    // ── GRABACIÓN ─────────────────────────────────────────────────────
+
+    private fun updateRecordingUI() {
+        val enabled = prefs.recordingEnabled
+        binding.tvRecordingStatus.text = getString(
+            if (enabled) R.string.prefs_recording_on else R.string.prefs_recording_off)
+        binding.tvRecordingStatus.setTextColor(if (enabled) palette.accent else Color.parseColor("#888888"))
     }
 }

@@ -6,16 +6,15 @@ import java.util.Locale
 
 object LocaleHelper {
 
-    fun applyLocale(context: Context, languageCode: String): Context {
-        val locale = Locale(languageCode.ifEmpty { "es" })
+    const val DEFAULT_LANGUAGE = "es"
+
+    /** Contexto con el idioma elegido por el usuario (ver BaseActivity). */
+    fun wrap(context: Context): Context {
+        val code = PreferencesManager.getInstance(context).selectedLanguage.ifEmpty { DEFAULT_LANGUAGE }
+        val locale = Locale.forLanguageTag(code)
         Locale.setDefault(locale)
         val config = Configuration(context.resources.configuration)
         config.setLocale(locale)
         return context.createConfigurationContext(config)
-    }
-
-    fun getLanguageCode(context: Context): String {
-        val prefs = context.getSharedPreferences("marsan_chess_prefs", Context.MODE_PRIVATE)
-        return prefs.getString("selected_language", "es") ?: "es"
     }
 }
